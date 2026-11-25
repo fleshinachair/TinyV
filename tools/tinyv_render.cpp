@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mathew Taylor - Licensed under GPL-3.0-only
 // SPDX-License-Identifier: GPL-3.0-only
-// tinyv_render - headless TinyV renderer for tests and black-box calibration.
+// tinyv_render - headless TinyV renderer for tests and sound comparison.
 //
 //   tinyv_render [patch] [notes] [options] -o out.wav
 //

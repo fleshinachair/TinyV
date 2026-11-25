@@ -4,7 +4,6 @@
 # TinyV native test suite: source audits, then every test binary under -Wall -Wextra -Werror -pedantic.
 #   scripts/test.sh            audits + engine (with and without hardware flush-to-zero) + presets + Move wrapper
 #   SANITIZE=1 scripts/test.sh adds a UBSan pass (where the toolchain supports it)
-#   CALIBRATE=1 scripts/test.sh runs the full calibration self-test (~30 s) instead of the quick subset
 # Compiler: $CXX if set, else g++ / clang++ / `zig c++`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -74,18 +73,6 @@ fi
 if command -v node >/dev/null 2>&1 && [ -f tests/test_ui.js ]; then
   echo "== remote UI / OLED UI scripts"
   node tests/test_ui.js
-fi
-
-if [ -n "$PY" ] && "$PY" -I -c 'import numpy, scipy' >/dev/null 2>&1; then
-  if [ "${CALIBRATE:-0}" = "1" ]; then
-    echo "== calibration self-test (full: every analyser recovers a hidden knob map)"
-    "$PY" -I calibration/calibrate.py selftest
-  else
-    echo "== calibration self-test (quick subset; CALIBRATE=1 runs all analysers)"
-    "$PY" -I calibration/calibrate.py selftest --only filter_cutoff_24,env_decay,reverb_size | tail -2
-  fi
-else
-  echo "== calibration self-test skipped (python numpy + scipy not available)"
 fi
 
 if [ "${SANITIZE:-0}" = "1" ]; then

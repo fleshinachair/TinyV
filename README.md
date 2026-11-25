@@ -49,14 +49,6 @@ exact emulation.
 - CMake: `cmake -S . -B build && cmake --build build && ctest --test-dir build` for the host tests;
   `-DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake` for the Move module.
 
-## Black-box calibration
-`calibration/calibrate.py` (numpy + scipy) compares TinyV renders from `build/tinyv_render` against reference
-recordings you place in `calibration/ref/` (git-ignored). Only the audio is compared; no third-party binaries are
-inspected. `plan` writes a render guide and the MIDI to play, `measure` reports oscillator spectra, filter cutoff /
-slope / resonance peak, drive THD, envelope times, unison detune and width, modulation rate / depth, delay feedback and
-damping, and reverb RT60. `fit` finds the TinyV setting that matches each reference knob value. `selftest` checks the
-analysers against synthetic references with a known answer.
-
 ## Licence
 GPL-3.0-only (see [LICENSE](LICENSE)). Copyright (c) 2026 Mathew Taylor. Contributions need the agreement in
 [CONTRIBUTING.md](CONTRIBUTING.md).

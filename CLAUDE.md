@@ -11,8 +11,6 @@ Ableton Move via Schwung, with the DSP kept portable for a future closed-source 
 - `build/tinyv_render` (built by test.sh): headless renderer, `--patch f.syx|.mid|.fxp|.json [--index N]` or
   `--factory N`, `--set key=value` (plain units / enum names), `--note C4 | --chord | --seq "C4@0:0.5,..."`,
   48 kHz 24-bit by default; prints a JSON stats line and exits 1 if processBlock allocated.
-- `python -I calibration/calibrate.py plan|measure|fit|selftest` - black-box calibration (see "Calibration" below).
-  `CALIBRATE=1 scripts/test.sh` runs the full self-test (~30 s); the default run does a quick subset.
 - Compiler here is `zig c++` (zig 0.17). No gcc, make, ninja or MSVC toolset on this machine, so `CMakeLists.txt` and
   `cmake/aarch64-linux-gnu.cmake` are written for other machines and are NOT exercised locally. Python: `python` (3.10), use `python -I`.
 - This directory is not a git repository yet.
@@ -70,20 +68,11 @@ Ableton Move via Schwung, with the DSP kept portable for a future closed-source 
   least 256 characters (values under 256 bytes take a different host path and can overtake larger ones), in order.
   Watch `import_status.rev` for the result. Max file size 512 KB.
 
-## Calibration (black-box only)
-- `calibration/tests.json` = manifest: per test the reference file(s), identical MIDI, the reference-side setup text and
-  the equivalent TinyV `--set` values (`base` applies to all). Sweep tests: one ref per knob value v (0-127); `fit`
-  finds the TinyV parameter value matching each (grid + Illinois regula falsi until |feature error| <= tol), writes
-  `calibration/out/fit.json` + `CalibrationMaps.inc` (128-entry knob maps). Points marked `out_of_range` mean TinyV
-  cannot reach the reference at any setting: change the DSP constant (filter Q law, drive gain, env range, FX
-  constants), rerun test.sh, refit. Spectrum tests report tilt / centroid / harmonics + multi-resolution LSD.
-- `selftest` renders synthetic refs from TinyV with a hidden knob map and checks the fit recovers it (all 15 sweep
-  analysers + spectra + a tri-vs-saw negative control pass). Known measurement limit: TinyV's chorus taps are
-  symmetric, so its output pattern repeats twice per LFO cycle and `mod_rate_hz` reads 2x the LFO rate for chorus
-  (phaser reads the true rate); compare chorus rates with that in mind.
-- `calibration/ref/`, `calibration/out/` and any wav/syx/fxb/fxp/mid under calibration/ are git-ignored. No reference
-  files exist yet - the actual tuning loop has NOT been run. Fitted maps are meant for VStationImporter's knob
-  mappings after review; nothing generated is wired in automatically.
+## Calibration
+- Black-box sound-matching tooling is kept outside this repository. Do not add calibration scripts, manifests,
+  reference-engine notes or results to this repo, and keep its scripts free of hooks into that tooling.
+  `tools/tinyv_render` stays here; it is also a general test renderer.
+- Engine constants changed as a result of calibration are ordinary DSP changes: make them here, rerun test.sh.
 
 ## Remaining work (phase 4)
 1. `move/ui/index.html`: single-file responsive remote UI. Direction from the user: follow the V-Station plug-in's

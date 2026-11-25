@@ -9,12 +9,6 @@ banks/
 *.syx
 *.fxb
 *.fxp
-# black-box calibration: reference renders and third-party patch files never leave this machine
-calibration/ref/
-calibration/out/
-calibration/**/*.wav
-calibration/**/*.syx
-calibration/**/*.fxb
-calibration/**/*.fxp
-calibration/**/*.mid
+# sound-calibration tooling and data live outside this repository
+calibration/
 __pycache__/

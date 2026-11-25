@@ -65,7 +65,7 @@ if(TINYV_BUILD_TESTS)
   target_compile_options(test_presets PRIVATE ${TINYV_WARNINGS})
   add_test(NAME presets COMMAND test_presets WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
-  # headless renderer for black-box calibration (calibration/calibrate.py)
+  # headless renderer for tests and sound comparison
   add_executable(tinyv_render tools/tinyv_render.cpp)
   target_link_libraries(tinyv_render PRIVATE tinyv_presets)
   add_test(NAME render COMMAND tinyv_render --factory 0 --chord C4,E4,G4 -o ${CMAKE_BINARY_DIR}/render_smoke.wav

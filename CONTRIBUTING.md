@@ -21,7 +21,7 @@ Pull requests without that statement can't be merged.
   there, GPL or otherwise. Keep both folders free of host, OS and framework headers. `scripts/test.sh` enforces part of this.
 - **Clean room:** no disassembly, decompilation or inspection of third-party synth binaries, and no extracted tables,
   samples, factory preset dumps, logos or panel graphics. Sound matching is done only by black-box comparison of audio
-  renders (see `calibration/`).
-- Never commit reference audio or third-party patch files. `.gitignore` already excludes `calibration/ref/`,
+  renders.
+- Never commit reference audio or third-party patch files. `.gitignore` already excludes
   `banks/`, `*.syx`, `*.fxb` and `*.fxp`.
 - `scripts/test.sh` must pass before you submit.
