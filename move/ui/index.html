@@ -1,0 +1,946 @@
+<!doctype html>
+<!--
+  Copyright (c) 2026 Mathew Taylor - Licensed under GPL-3.0-only
+  SPDX-License-Identifier: GPL-3.0-only
+  TinyV remote UI. Packaged as web_ui.html and loaded by schwung-manager in a sandboxed iframe
+  (http://move.local:7700/remote-ui). Open this file directly in a browser to get a local mock with no device.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TinyV</title>
+<style>
+:root {
+  --steel-1: #e8ecf0; --steel-2: #c5cbd2; --steel-3: #9aa2ab; --steel-4: #6f7780;
+  --ink: #1b1f24; --ink-2: #454d56; --ink-3: #6b747e;
+  --acc: #24d1ff; --acc-2: #0a8fb3; --acc-glow: rgba(36, 209, 255, .6);
+  --bar-1: #1d2126; --bar-2: #101316; --bar-ink: #cdd5dc; --bar-ink-2: #8b97a3;
+  --lcd-bg: #061a1d; --lcd-fg: #7ff3df; --lcd-dim: #2c6b66;
+  --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.85' numOctaves='2' seed='7'/><feColorMatrix values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 0.20'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 13px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: #23272c;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app { max-width: 1320px; margin: 0 auto; padding: 12px 16px 16px; }
+
+/* ---------- brushed metal ---------- */
+.metal {
+  background:
+    var(--grain),
+    linear-gradient(180deg, rgba(255,255,255,.55) 0, rgba(255,255,255,0) 38%, rgba(0,0,0,.10) 100%),
+    linear-gradient(105deg, #d9dee3 0%, #aab1b8 38%, #cdd2d8 62%, #a2a9b1 100%);
+}
+.panel {
+  position: relative; border-radius: 14px; padding: 12px 14px 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(0,0,0,.28),
+              0 1px 2px rgba(0,0,0,.45), 0 10px 22px -10px rgba(0,0,0,.6);
+}
+.panel::before, .panel::after {                       /* corner screws */
+  content: ""; position: absolute; top: 7px; width: 7px; height: 7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #8d949b 55%, #5c636a);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 1px 1px rgba(255,255,255,.5);
+}
+.panel::before { left: 7px; } .panel::after { right: 7px; }
+.panel > h2 {
+  margin: 0 0 8px; text-align: center; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .22em; text-transform: uppercase; color: var(--ink-2);
+  text-shadow: 0 1px 0 rgba(255,255,255,.7);
+}
+.group { border-top: 1px solid rgba(0,0,0,.18); box-shadow: 0 -1px 0 rgba(255,255,255,.45); margin-top: 10px; padding-top: 8px; }
+.group > h3 { margin: 0 0 6px; font-size: 9.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-3); text-align: center; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+
+/* ---------- header ---------- */
+.top { display: flex; align-items: center; gap: 16px; padding: 4px 4px 12px; color: #cfd6dd; }
+.logo { display: flex; align-items: baseline; gap: 8px; }
+.logo b {
+  font-size: 30px; font-weight: 800; letter-spacing: .02em; line-height: 1;
+  background: linear-gradient(180deg, #fff 0%, #b7bfc7 45%, #6f7780 52%, #d6dce2 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,.6));
+}
+.logo span { font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--bar-ink-2); }
+.tabs { display: flex; gap: 6px; margin-left: auto; }
+.tab, .btn {
+  appearance: none; border: 1px solid #07090b; border-radius: 8px; cursor: pointer;
+  padding: 6px 14px; font: 600 11px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--bar-ink); background: linear-gradient(180deg, #3a4048, #22262b);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 1px 2px rgba(0,0,0,.5);
+}
+.tab:hover, .btn:hover { color: #fff; background: linear-gradient(180deg, #454c55, #292e34); }
+.tab:active, .btn:active { transform: translateY(1px); }
+.tab[aria-selected="true"] { color: #04222b; background: linear-gradient(180deg, #5fe0ff, #1fa9cc); box-shadow: 0 0 12px var(--acc-glow), inset 0 1px 0 rgba(255,255,255,.5); }
+.mockflag { display: none; font-size: 10px; letter-spacing: .2em; color: #ffcf6b; border: 1px solid #6b5420; border-radius: 6px; padding: 3px 8px; }
+body.mock .mockflag { display: inline-block; }
+
+/* ---------- layout ---------- */
+.page { display: none; }
+#app[data-page="main"] #page-main, #app[data-page="extra"] #page-extra { display: block; }
+.stage { display: grid; grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1.2fr); gap: 12px; align-items: stretch; }
+.col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.items { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 10px 8px; }
+.mixer .items { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 9px; }
+#p-menv .items, #p-aenv .items { flex-wrap: nowrap; gap: 2px; justify-content: space-around; }
+#p-menv .ctl, #p-aenv .ctl { min-width: 0; }
+.fader { width: 34px; }
+.col > .panel { flex: 1 1 auto; }
+.extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+@media (max-width: 1040px) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .mixer .items { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+}
+@media (max-width: 560px) { .cols2 { grid-template-columns: 1fr; } #app { padding: 8px 10px 12px; } }
+
+/* ---------- controls ---------- */
+.ctl { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 54px; }
+.lbl { font-size: 9.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); text-align: center; text-shadow: 0 1px 0 rgba(255,255,255,.55); white-space: nowrap; }
+.dark .lbl { color: var(--bar-ink-2); text-shadow: none; }
+
+.knob { position: relative; width: 52px; height: 52px; touch-action: none; cursor: ns-resize; outline: none; }
+.knob.sm { width: 42px; height: 42px; }
+.knob.lg { width: 70px; height: 70px; }
+.knob svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.knob .track { fill: none; stroke: rgba(0,0,0,.28); stroke-width: 3; stroke-linecap: round; }
+.dark .knob .track { stroke: rgba(255,255,255,.14); }
+.knob .val { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--acc-glow)); }
+.knob .cap {
+  position: absolute; inset: 17%; border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.0) 0 58%, rgba(0,0,0,.18) 59% 61%, rgba(255,255,255,0) 62%),
+    conic-gradient(from 0deg, #f6f8fa, #9aa2ab 12%, #f2f4f6 25%, #7b838c 38%, #eef1f3 50%, #9aa2ab 62%, #f6f8fa 75%, #7b838c 88%, #f6f8fa);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 3px 5px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.knob .cap i { position: absolute; left: 50%; top: 5%; width: 3px; height: 28%; margin-left: -1.5px; border-radius: 2px; background: #15191d; box-shadow: 0 0 0 .5px rgba(255,255,255,.35); }
+.knob:focus-visible .cap, .fader:focus-visible .fcap, button:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.knob.active .cap { box-shadow: 0 0 0 1px rgba(0,0,0,.7), 0 0 10px var(--acc-glow), 0 3px 5px rgba(0,0,0,.5); }
+
+.fader { position: relative; width: 38px; height: 122px; touch-action: none; cursor: ns-resize; outline: none; }
+.fader .slot { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 6px; margin-left: -3px; border-radius: 3px; background: linear-gradient(90deg, #1a1d21, #3b4148); box-shadow: inset 0 1px 3px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.5); }
+.fader .fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 3px; background: var(--acc); box-shadow: 0 0 6px var(--acc-glow); }
+.fader .fcap {
+  position: absolute; left: 3px; right: 3px; height: 18px; margin-top: -9px; border-radius: 4px;
+  background: linear-gradient(180deg, #f7f9fb 0, #b9c0c7 48%, #8c949c 52%, #dfe4e8 100%);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 3px 5px rgba(0,0,0,.5), inset 0 1px 0 #fff;
+}
+.fader .fcap::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; margin-top: -1px; background: #16191d; border-radius: 1px; }
+
+.leds { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; }
+.leds.col1 { flex-direction: column; align-items: stretch; }
+.led {
+  appearance: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px 4px 6px; border-radius: 6px; border: 1px solid rgba(0,0,0,.45);
+  font: 700 10px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+  background: linear-gradient(180deg, #e9edf0, #b4bbc2); box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 1px 1px rgba(0,0,0,.4);
+}
+.led::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3a2c2c; box-shadow: inset 0 1px 1px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.5); flex: none; }
+.led.on { color: #07303b; }
+.led.on::before { background: radial-gradient(circle at 40% 35%, #d9f8ff, var(--acc) 55%, var(--acc-2)); box-shadow: 0 0 7px 1px var(--acc-glow); }
+.led:active { transform: translateY(1px); }
+.dark .led { color: var(--bar-ink-2); background: linear-gradient(180deg, #343a41, #1f2327); border-color: #07090b; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 1px rgba(0,0,0,.5); }
+.dark .led.on { color: #dff7ff; }
+.dark .led::before { background: #101315; box-shadow: inset 0 1px 2px rgba(0,0,0,.9); }
+.dark .led.on::before { background: radial-gradient(circle at 40% 35%, #d9f8ff, var(--acc) 55%, var(--acc-2)); box-shadow: 0 0 7px 1px var(--acc-glow); }
+
+select {
+  font: 600 11px/1 var(--ui); color: var(--ink); max-width: 112px; padding: 6px 22px 6px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid rgba(0,0,0,.5); appearance: none; -webkit-appearance: none;
+  background: linear-gradient(180deg, #eef1f3, #b9c0c7);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(0,0,0,.4);
+}
+.selwrap { position: relative; }
+.selwrap::after { content: ""; position: absolute; right: 8px; top: 50%; margin-top: -2px; border: 4px solid transparent; border-top-color: var(--ink-2); }
+.dark select { color: var(--bar-ink); background: linear-gradient(180deg, #343a41, #1f2327); border-color: #07090b; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+.dark .selwrap::after { border-top-color: var(--bar-ink-2); }
+
+/* ---------- bottom bar ---------- */
+.bar {
+  margin-top: 14px; border-radius: 14px; padding: 14px 16px; color: var(--bar-ink);
+  background: var(--grain), linear-gradient(180deg, var(--bar-1), var(--bar-2));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 24px -8px rgba(0,0,0,.8), 0 0 0 1px #050607;
+  display: grid; grid-template-columns: minmax(250px, 1.1fr) auto auto minmax(300px, 1.7fr); gap: 14px 22px; align-items: start;
+}
+.bar h2 { margin: 0 0 8px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--bar-ink-2); font-weight: 700; }
+.bar .items { justify-content: flex-start; }
+@media (max-width: 1040px) { .bar { grid-template-columns: 1fr 1fr; } .bar .fxsec { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .bar { grid-template-columns: 1fr; } }
+
+.lcdwrap { display: flex; gap: 8px; align-items: stretch; }
+.lcdbtn { width: 34px; font-size: 16px; padding: 0; letter-spacing: 0; }
+.lcd {
+  flex: 1; min-width: 0; position: relative; cursor: pointer; border-radius: 8px; padding: 8px 12px 8px; text-align: left;
+  font: 13px/1.25 ui-monospace, "SF Mono", Consolas, Menlo, monospace; color: var(--lcd-fg);
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, rgba(0,0,0,0) 1px 3px), radial-gradient(120% 140% at 50% 0%, #0d3037, var(--lcd-bg));
+  border: 1px solid #000; box-shadow: inset 0 0 14px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.08), 0 0 14px -4px rgba(127,243,223,.35);
+  text-shadow: 0 0 6px rgba(127,243,223,.55); appearance: none;
+}
+.lcd .l1 { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcd .l1 em { font-style: normal; color: var(--lcd-dim); margin-right: 8px; }
+.lcd .l2 { color: #5dc9b8; min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voices { display: flex; gap: 5px; margin-top: 4px; align-items: center; }
+.voices i { width: 9px; height: 5px; border-radius: 1px; background: #0b3a39; box-shadow: inset 0 0 0 1px rgba(0,0,0,.6); }
+.voices i.on { background: var(--lcd-fg); box-shadow: 0 0 6px var(--lcd-fg); }
+.voices small { margin-left: auto; font-size: 10px; color: var(--lcd-dim); letter-spacing: .1em; }
+.proglist {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); max-height: 300px; overflow: auto; border-radius: 10px;
+  background: #0a1f23; border: 1px solid #000; box-shadow: 0 16px 30px rgba(0,0,0,.7), 0 0 0 1px rgba(127,243,223,.12);
+  font: 12.5px/1 ui-monospace, Consolas, monospace; text-align: left;
+}
+.proglist[hidden] { display: none; }
+.proglist .banks { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid rgba(127,243,223,.15); position: sticky; top: 0; background: #0a1f23; }
+.proglist button.item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--lcd-fg); padding: 7px 12px; cursor: pointer; font: inherit; }
+.proglist button.item:hover { background: rgba(127,243,223,.1); }
+.proglist button.item.cur { background: rgba(127,243,223,.2); }
+.lcdhost { position: relative; flex: 1; min-width: 0; display: flex; }
+.progtools { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+.progtools .hint { font-size: 10.5px; color: var(--bar-ink-2); }
+
+.fxsec .fxwrap { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 14px; }
+.fxlist { display: flex; flex-direction: column; gap: 4px; }
+.fxlist .led { justify-content: flex-start; }
+.fxlist .led.sel { box-shadow: 0 0 0 1px var(--acc), 0 0 8px -2px var(--acc-glow); }
+.fxlist .led .pwr { display: none; }
+.fxpanel[hidden] { display: none; }
+.fxpanel .items { justify-content: flex-start; }
+@media (max-width: 560px) { .fxsec .fxwrap { grid-template-columns: 1fr; } .fxlist { flex-direction: row; flex-wrap: wrap; } }
+
+/* ---------- drop overlay ---------- */
+#drop { position: fixed; inset: 8px; z-index: 50; display: none; align-items: center; justify-content: center; border: 2px dashed var(--acc); border-radius: 18px; background: rgba(8,20,24,.82); color: #aef3ff; font-size: 18px; letter-spacing: .1em; text-align: center; pointer-events: none; }
+body.dragging #drop { display: flex; }
+</style>
+</head>
+<body>
+<div id="app" data-page="main">
+  <header class="top">
+    <div class="logo"><b>TinyV</b><span>virtual analog</span></div>
+    <span class="mockflag">no device: local mock</span>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-page="main" aria-selected="true">Main</button>
+      <button class="tab" role="tab" data-page="extra" aria-selected="false">Extra</button>
+    </div>
+  </header>
+
+  <section id="page-main" class="page"><div class="stage" id="stage"></div></section>
+  <section id="page-extra" class="page"><div class="extra-grid" id="extra"></div></section>
+
+  <footer class="bar dark" id="bar">
+    <section id="prog">
+      <h2>Program</h2>
+      <div class="lcdwrap">
+        <button class="btn lcdbtn" id="prev" title="Previous program" aria-label="Previous program">&#9664;</button>
+        <div class="lcdhost">
+          <button class="lcd" id="lcd" aria-haspopup="listbox" title="Click to choose a program">
+            <div class="l1"><em id="lcdnum">--</em><span id="lcdname">TinyV</span></div>
+            <div class="l2" id="lcdinfo">&nbsp;</div>
+            <div class="voices" id="voices"><small>VOICES</small></div>
+          </button>
+          <div class="proglist" id="proglist" role="listbox" hidden></div>
+        </div>
+        <button class="btn lcdbtn" id="next" title="Next program" aria-label="Next program">&#9654;</button>
+      </div>
+      <div class="progtools">
+        <span class="lbl" style="color:var(--bar-ink-2)">Bank</span>
+        <div class="leds" id="banksel" role="radiogroup" aria-label="Bank"></div>
+      </div>
+      <div class="progtools">
+        <button class="btn" id="loadbtn">Load patch file</button>
+        <input type="file" id="file" accept=".syx,.mid,.midi,.fxb,.fxp,.json" hidden>
+        <span class="hint">or drop .syx .mid .fxb .fxp .json anywhere</span>
+      </div>
+    </section>
+    <section id="barvol"><h2>Volume</h2><div class="items" id="volume"></div></section>
+    <section id="bararp"><h2>Arpeggiator</h2><div class="items" id="arp"></div></section>
+    <section class="fxsec"><h2>Effects &amp; portamento</h2>
+      <div class="fxwrap"><div class="fxlist" id="fxlist"></div><div id="fxpanels"></div></div>
+    </section>
+  </footer>
+</div>
+<div id="drop">Drop a K-Station / V-Station patch, bank or TinyV JSON here</div>
+
+<script src="/static/schwung-remote-api.js"></script>
+<script>
+"use strict";
+/*PURE-BEGIN  (no DOM access in this block: tests/test_ui.js evaluates it on its own)*/
+/*META-BEGIN*/
+const META_ROWS = [
+  ["volume","f",0,1,0.7,null,""],
+  ["voice_mode","e",0,2,0,["Poly","Mono","Legato"],""],
+  ["unison","i",1,8,1,null,""],
+  ["uni_detune","f",0,1,0.25,null,""],
+  ["uni_spread","f",0,1,0.7,null,""],
+  ["glide","f",0,1,0,null,""],
+  ["glide_mode","e",0,1,0,["Exp","Linear"],""],
+  ["glide_auto","e",0,1,0,["Off","On"],""],
+  ["drift","f",0,1,0.15,null,""],
+  ["bend_range","i",0,12,2,null,""],
+  ["osc_reset","e",0,1,0,["Off","On"],""],
+  ["wheel_vib","f",0,1,0.3,null,""],
+  ["wheel_cutoff","f",-1,1,0,null,""],
+  ["osc1_wave","e",0,3,2,["Sine","Tri","Saw","Pulse"],""],
+  ["osc1_oct","i",-2,2,0,null,""],
+  ["osc1_semi","i",-12,12,0,null,""],
+  ["osc1_cents","f",-50,50,0,null,"ct"],
+  ["osc1_pw","f",0.02,0.98,0.5,null,""],
+  ["osc1_pwm_lfo","f",-1,1,0,null,""],
+  ["osc1_pwm_env","f",-1,1,0,null,""],
+  ["osc1_lfo_pitch","f",-1,1,0,null,""],
+  ["osc1_env_pitch","f",-1,1,0,null,""],
+  ["osc2_wave","e",0,3,2,["Sine","Tri","Saw","Pulse"],""],
+  ["osc2_oct","i",-2,2,0,null,""],
+  ["osc2_semi","i",-12,12,0,null,""],
+  ["osc2_cents","f",-50,50,0,null,"ct"],
+  ["osc2_pw","f",0.02,0.98,0.5,null,""],
+  ["osc2_pwm_lfo","f",-1,1,0,null,""],
+  ["osc2_pwm_env","f",-1,1,0,null,""],
+  ["osc2_lfo_pitch","f",-1,1,0,null,""],
+  ["osc2_env_pitch","f",-1,1,0,null,""],
+  ["osc3_wave","e",0,3,2,["Sine","Tri","Saw","Pulse"],""],
+  ["osc3_oct","i",-2,2,0,null,""],
+  ["osc3_semi","i",-12,12,0,null,""],
+  ["osc3_cents","f",-50,50,0,null,"ct"],
+  ["osc3_pw","f",0.02,0.98,0.5,null,""],
+  ["osc3_pwm_lfo","f",-1,1,0,null,""],
+  ["osc3_pwm_env","f",-1,1,0,null,""],
+  ["osc3_lfo_pitch","f",-1,1,0,null,""],
+  ["osc3_env_pitch","f",-1,1,0,null,""],
+  ["sync","e",0,1,0,["Off","On"],""],
+  ["fm_amount","f",0,1,0,null,""],
+  ["fm_env","f",-1,1,0,null,""],
+  ["osc1_level","f",0,1,0.8,null,""],
+  ["osc2_level","f",0,1,0,null,""],
+  ["osc3_level","f",0,1,0,null,""],
+  ["noise_level","f",0,1,0,null,""],
+  ["noise_type","e",0,1,0,["White","Pink"],""],
+  ["ring_level","f",0,1,0,null,""],
+  ["drive","f",0,1,0,null,""],
+  ["filter_type","e",0,2,0,["LP","BP","HP"],""],
+  ["filter_slope","e",0,1,1,["12dB","24dB"],""],
+  ["cutoff","f",0,1,0.65,null,""],
+  ["resonance","f",0,1,0.15,null,""],
+  ["key_track","f",0,1,0.5,null,""],
+  ["filter_vel","f",0,1,0.3,null,""],
+  ["filter_env","f",-1,1,0.3,null,""],
+  ["filter_lfo","f",-1,1,0,null,""],
+  ["env1_attack","f",0,1,0.02,null,""],
+  ["env1_decay","f",0,1,0.5,null,""],
+  ["env1_sustain","f",0,1,0.8,null,""],
+  ["env1_release","f",0,1,0.35,null,""],
+  ["env1_vel","f",0,1,0.5,null,""],
+  ["env1_trigger","e",0,1,1,["Single","Multi"],""],
+  ["env2_attack","f",0,1,0.02,null,""],
+  ["env2_decay","f",0,1,0.45,null,""],
+  ["env2_sustain","f",0,1,0.3,null,""],
+  ["env2_release","f",0,1,0.35,null,""],
+  ["env2_vel","f",0,1,0,null,""],
+  ["env2_trigger","e",0,1,1,["Single","Multi"],""],
+  ["lfo1_wave","e",0,4,1,["Sine","Tri","Saw","Square","S&H"],""],
+  ["lfo1_rate","f",0,1,0.45,null,""],
+  ["lfo1_sync","e",0,17,0,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
+  ["lfo1_keysync","e",0,1,0,["Off","On"],""],
+  ["lfo1_delay","f",0,1,0,null,""],
+  ["lfo2_wave","e",0,4,1,["Sine","Tri","Saw","Square","S&H"],""],
+  ["lfo2_rate","f",0,1,0.35,null,""],
+  ["lfo2_sync","e",0,17,0,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
+  ["lfo2_keysync","e",0,1,0,["Off","On"],""],
+  ["lfo2_delay","f",0,1,0,null,""],
+  ["arp_on","e",0,1,0,["Off","On"],""],
+  ["arp_mode","e",0,5,0,["Up","Down","Up/Down","Random","Played","Chord"],""],
+  ["arp_octaves","i",1,4,1,null,""],
+  ["arp_rate","e",0,16,3,["1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
+  ["arp_gate","f",0.05,1,0.5,null,""],
+  ["dist_amount","f",0,1,0,null,""],
+  ["dist_type","e",0,1,0,["Soft","Hard"],""],
+  ["dist_tone","f",0,1,0.7,null,""],
+  ["eq_low","f",-12,12,0,null,"dB"],
+  ["eq_high","f",-12,12,0,null,"dB"],
+  ["mod_mode","e",0,2,0,["Off","Chorus","Phaser"],""],
+  ["mod_rate","f",0,1,0.3,null,""],
+  ["mod_depth","f",0,1,0.5,null,""],
+  ["mod_feedback","f",0,1,0.2,null,""],
+  ["mod_mix","f",0,1,0.5,null,""],
+  ["delay_mix","f",0,1,0,null,""],
+  ["delay_time","f",0,1,0.4,null,""],
+  ["delay_sync","e",0,17,9,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
+  ["delay_feedback","f",0,1,0.35,null,""],
+  ["delay_pingpong","e",0,1,1,["Off","On"],""],
+  ["delay_damp","f",0,1,0.4,null,""],
+  ["reverb_mix","f",0,1,0,null,""],
+  ["reverb_size","f",0,1,0.6,null,""],
+  ["reverb_damp","f",0,1,0.4,null,""],
+  ["pan","f",-1,1,0,null,""],
+  ["autopan_depth","f",0,1,0,null,""],
+  ["autopan_rate","f",0,1,0.3,null,""],
+  ["autopan_sync","e",0,17,0,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""]
+];
+/*META-END*/
+const META = {};
+for (const r of META_ROWS) META[r[0]] = { key: r[0], kind: r[1], min: r[2], max: r[3], def: r[4], options: r[5], unit: r[6] };
+
+// ---- layout: every engine parameter must appear here exactly once (tests/test_ui.js checks) ------------------------------
+// item: { t: knob|leds|toggle|fader|select, k: key, l: label, sm|lg: size, v/n: explicit LED values / names }
+const K = (k, l, o) => Object.assign({ t: "knob", k, l }, o);
+const L = (k, l, o) => Object.assign({ t: "leds", k, l }, o);
+const T = (k, l) => ({ t: "toggle", k, l });
+const S = (k, l) => ({ t: "select", k, l });
+const F = (k, l) => ({ t: "fader", k, l });
+const OCT = { v: [-2, -1, 0, 1, 2], n: ["-2", "-1", "0", "+1", "+2"] };
+const group = (title, items) => ({ t: "group", title, items });
+const oscPanel = (n) => ({ id: "osc" + n, short: "Osc" + n, title: "Oscillator " + n, items: [
+  L("osc" + n + "_oct", "Octave", OCT), L("osc" + n + "_wave", "Wave"),
+  K("osc" + n + "_semi", "Semi"), K("osc" + n + "_cents", "Fine"), K("osc" + n + "_pw", "Pulse W"),
+  K("osc" + n + "_pwm_lfo", "PWM LFO2", { sm: 1 }), K("osc" + n + "_pwm_env", "PWM Env2", { sm: 1 }),
+  K("osc" + n + "_lfo_pitch", "Pitch LFO1", { sm: 1 }), K("osc" + n + "_env_pitch", "Pitch Env2", { sm: 1 }) ] });
+const lfoPanel = (n) => ({ id: "lfo" + n, short: "LFO" + n, title: "LFO " + n, items: [
+  L("lfo" + n + "_wave", "Wave"), K("lfo" + n + "_rate", "Speed"), K("lfo" + n + "_delay", "Delay"),
+  S("lfo" + n + "_sync", "Sync"), T("lfo" + n + "_keysync", "Key sync") ] });
+
+const UI = {
+  osc: [oscPanel(1), oscPanel(2), oscPanel(3)],
+  mixer: { id: "mixer", short: "Mix", title: "Mixer", items: [
+    K("osc1_level", "Osc 1"), K("ring_level", "Ring 1x2"), K("osc2_level", "Osc 2"), K("noise_level", "Noise"), K("osc3_level", "Osc 3"),
+    L("noise_type", "Noise type"),
+    group("Cross-mod", [T("sync", "Sync 1>2"), K("fm_amount", "FM 2>3", { sm: 1 }), K("fm_env", "FM Env2", { sm: 1 })]) ] },
+  filter: { id: "filter", short: "Flt", title: "Filter", items: [
+    L("filter_slope", "Slope"), L("filter_type", "Type"),
+    K("cutoff", "Freq", { lg: 1 }), K("resonance", "Reso"), K("drive", "Drive"),
+    K("key_track", "Key track"), K("filter_env", "Env2", { sm: 1 }), K("filter_lfo", "LFO2", { sm: 1 }) ] },
+  menv: { id: "menv", short: "ModEnv", title: "Mod envelope", items: [
+    K("env2_attack", "Atk", { sm: 1 }), K("env2_decay", "Dec", { sm: 1 }), K("env2_sustain", "Sus", { sm: 1 }), K("env2_release", "Rel", { sm: 1 }) ] },
+  aenv: { id: "aenv", short: "AmpEnv", title: "Amp envelope", items: [
+    F("env1_attack", "A"), F("env1_decay", "D"), F("env1_sustain", "S"), F("env1_release", "R") ] },
+  lfo: [lfoPanel(1), lfoPanel(2)],
+  extra: [
+    { id: "voice", short: "Voice", title: "Voice", items: [
+      L("voice_mode", "Mode"), K("unison", "Unison"), K("uni_detune", "Uni detune"), K("uni_spread", "Uni spread"), K("drift", "Drift") ] },
+    { id: "pitch", short: "Pitch", title: "Pitch & glide", items: [
+      K("bend_range", "Bend range"), L("glide_mode", "Glide"), T("glide_auto", "Auto glide"), T("osc_reset", "Osc reset") ] },
+    { id: "wheel", short: "Wheel", title: "Mod wheel", items: [K("wheel_vib", "Vibrato"), K("wheel_cutoff", "Cutoff")] },
+    { id: "vel", short: "Vel", title: "Velocity & triggers", items: [
+      K("filter_vel", "Filter vel"), K("env1_vel", "Amp vel"), K("env2_vel", "Mod vel"),
+      L("env1_trigger", "Amp env"), L("env2_trigger", "Mod env") ] } ],
+  volume: { id: "vol", short: "Vol", title: "Volume", items: [K("volume", "Volume", { lg: 1 })] },
+  arp: { id: "arp", short: "Arp", title: "Arpeggiator", items: [
+    T("arp_on", "Arp"), S("arp_mode", "Pattern"), L("arp_octaves", "Octaves", { v: [1, 2, 3, 4], n: ["1", "2", "3", "4"] }),
+    S("arp_rate", "Rate"), K("arp_gate", "Gate", { sm: 1 }) ] },
+  fx: [
+    { id: "glide", short: "Glide", title: "Portamento", on: (v) => v.glide > 0, items: [K("glide", "Time")] },
+    { id: "dist", short: "Dist", title: "Distortion", on: (v) => v.dist_amount > 0, items: [
+      K("dist_amount", "Amount"), L("dist_type", "Type"), K("dist_tone", "Tone") ] },
+    { id: "eq", short: "EQ", title: "EQ", on: (v) => v.eq_low !== 0 || v.eq_high !== 0, items: [K("eq_low", "Low"), K("eq_high", "High")] },
+    { id: "mod", short: "Mod", title: "Chorus / Phaser", on: (v) => v.mod_mode > 0, items: [
+      L("mod_mode", "Mode"), K("mod_rate", "Rate"), K("mod_depth", "Depth"), K("mod_feedback", "Feedback"), K("mod_mix", "Mix") ] },
+    { id: "delay", short: "Delay", title: "Delay", on: (v) => v.delay_mix > 0, items: [
+      K("delay_mix", "Mix"), K("delay_time", "Time"), S("delay_sync", "Sync"), K("delay_feedback", "Feedback"),
+      T("delay_pingpong", "Ping-pong"), K("delay_damp", "Damping") ] },
+    { id: "reverb", short: "Rev", title: "Reverb", on: (v) => v.reverb_mix > 0, items: [K("reverb_mix", "Mix"), K("reverb_size", "Size"), K("reverb_damp", "Damping")] },
+    { id: "pan", short: "Pan", title: "Pan / auto-pan", on: (v) => v.pan !== 0 || v.autopan_depth > 0, items: [
+      K("pan", "Pan"), K("autopan_depth", "Depth"), K("autopan_rate", "Rate"), S("autopan_sync", "Sync") ] } ],
+};
+
+function walkItems(fn) {
+  const visit = (items, panel) => { for (const it of items) { if (it.t === "group") visit(it.items, panel); else fn(it, panel); } };
+  const panels = [...UI.osc, UI.mixer, UI.filter, UI.menv, UI.aenv, ...UI.lfo, ...UI.extra, UI.volume, UI.arp, ...UI.fx];
+  for (const p of panels) visit(p.items, p);
+}
+
+function formatValue(m, v) {
+  if (!m) return String(v);
+  if (m.kind === "e") { const o = m.options[Math.round(v)]; return o === undefined ? String(v) : o; }
+  if (m.kind === "i") { const n = Math.round(v); return (m.min < 0 && n > 0 ? "+" : "") + n + (m.unit ? " " + m.unit : ""); }
+  if (m.unit) { const r = Math.round(v * 10) / 10 || 0; return (m.min < 0 && r > 0 ? "+" : "") + r + " " + m.unit; }
+  if (m.min < 0) { const n = Math.round(v / m.max * 100) || 0; return (n > 0 ? "+" : "") + n; }
+  return String(Math.round((v - m.min) / (m.max - m.min) * 100));
+}
+
+function parseProgram(s) {
+  const m = /^(\d+)\s+(.*)$/.exec(String(s || ""));
+  return m ? { n: parseInt(m[1], 10), name: m[2] } : { n: 0, name: String(s || "") };
+}
+
+function voiceBits(s) { const n = parseInt(s, 10) || 0; return Array.from({ length: 8 }, (_, i) => ((n >> i) & 1) === 1); }
+
+// Import protocol (see move/schwung_plugin.cpp): base64, chunks of <= 48000 characters, each value
+// "<seq>/<total>/<file name>|<chunk>" padded with spaces to >= 256 characters so every chunk takes the same host path.
+const IMPORT_MAX = 512 * 1024, IMPORT_CHUNK = 48000, IMPORT_MIN_LEN = 256;
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function importValues(name, bytes) {
+  if (!bytes.length) throw new Error("The file is empty");
+  if (bytes.length > IMPORT_MAX) throw new Error("File too large (max 512 KB)");
+  const b64 = toBase64(bytes), total = Math.ceil(b64.length / IMPORT_CHUNK);
+  const safe = String(name).replace(/[^\x20-\x7e]/g, "_").replace(/[\/\\|]/g, "_").slice(0, 40) || "file";
+  const out = [];
+  for (let i = 0; i < total; i++) {
+    const v = i + "/" + total + "/" + safe + "|" + b64.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK);
+    out.push(v.length < IMPORT_MIN_LEN ? v + " ".repeat(IMPORT_MIN_LEN - v.length) : v);
+  }
+  return out;
+}
+/*PURE-END*/
+
+// ======================================================================================================================
+// Remote (Schwung bridge, or a local mock when the page is opened without a device)
+// ======================================================================================================================
+function makeMock() {
+  const subs = [], comp = "synth", store = {};
+  const names = Array.from({ length: 32 }, (_, i) => "Mock program " + (i + 1));
+  for (const k in META) store[comp + ":" + k] = String(META[k].def);
+  const put = (k, v) => { store[comp + ":" + k] = String(v); };
+  const emit = (keys) => { const o = {}; for (const k of keys) o[comp + ":" + k] = store[comp + ":" + k]; subs.forEach((cb) => cb(o)); };
+  const program = (i) => { put("preset", i); put("preset_name", (i + 1) + " " + names[i]); };
+  program(0); put("bank", 0); put("voices", 0); put("bank_names", JSON.stringify({ bank: 0, names }));
+  put("import_status", JSON.stringify({ rev: 0, ok: true, count: 0, bank: 0, message: "" }));
+  let rev = 0, got = 0;
+  setInterval(() => { put("voices", Math.random() < .5 ? 0 : (Math.random() * 255) | 0); emit(["voices"]); }, 800);
+  return {
+    mock: true, component: comp,
+    onParamChange(cb) { subs.push(cb); setTimeout(() => cb(Object.assign({}, store)), 0); },
+    getParam(k) { return Promise.resolve(store[k]); },
+    getChainParams() { return Promise.resolve(null); },
+    getHierarchy() { return Promise.resolve(null); },
+    setParam(k, v) {
+      const key = k.slice(comp.length + 1);
+      if (key === "preset") { program(Math.max(0, Math.min(names.length - 1, parseInt(v, 10) || 0))); emit(["preset", "preset_name"]); return; }
+      if (key === "bank") { put("bank", parseInt(v, 10) ? 1 : 0); emit(["bank"]); return; }
+      if (key === "import") {
+        const m = /^(\d+)\/(\d+)\//.exec(v); if (!m) return;
+        got += String(v).length;
+        if (+m[1] === +m[2] - 1) {
+          put("import_status", JSON.stringify({ rev: ++rev, ok: true, count: 1, bank: 1, message: "Mock: received " + got + " characters" })); got = 0;
+          emit(["import_status"]);
+        }
+        return;
+      }
+      put(key, v); emit([key]);
+    },
+  };
+}
+
+let remote = window.schwungRemote;
+if (!remote) { remote = makeMock(); document.body.classList.add("mock"); }
+const comp = remote.component || "synth";
+const KEYPFX = comp + ":";
+
+// ======================================================================================================================
+// State and controls
+// ======================================================================================================================
+const vals = {};               // plain values by key
+const ctrls = {};              // key -> { update() }
+const labels = {};             // key -> "Osc1 Semi" (LCD text)
+const dragging = new Set();
+let bankNames = [], curPreset = 0, curBank = 0, curName = "";
+for (const k in META) vals[k] = META[k].def;
+
+const $ = (sel, root) => (root || document).querySelector(sel);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const isStepped = (m) => m.kind !== "f";
+const norm = (m, v) => (m.max > m.min ? clamp((v - m.min) / (m.max - m.min), 0, 1) : 0);
+function quant(m, v) { v = clamp(Number.isFinite(v) ? v : m.def, m.min, m.max); return isStepped(m) ? Math.round(v) : v; }
+function sendText(m, v) { return isStepped(m) ? String(Math.round(v)) : String(Math.round(v * 10000) / 10000); }
+
+// ---- LCD info line ----
+let infoTimer = 0, infoText = "";
+function info(text, sticky) {
+  infoText = text; $("#lcdinfo").textContent = text || " ";
+  clearTimeout(infoTimer);
+  if (!sticky) infoTimer = setTimeout(() => { infoText = ""; $("#lcdinfo").innerHTML = "&nbsp;"; }, 2600);
+}
+function touched(k) { const m = META[k]; if (m) info((labels[k] || k) + "  " + formatValue(m, vals[k])); }
+
+// ---- sending (coalesced to one message per key per animation frame) ----
+const pending = {};
+let flushQueued = false;
+function queueSend(k) {
+  pending[k] = true;
+  if (flushQueued) return;
+  flushQueued = true;
+  requestAnimationFrame(() => {
+    flushQueued = false;
+    for (const key of Object.keys(pending)) { delete pending[key]; remote.setParam(KEYPFX + key, sendText(META[key], vals[key])); }
+  });
+}
+
+function setVal(k, v, send) {
+  const m = META[k]; if (!m) return;
+  v = quant(m, v);
+  if (vals[k] === v && send !== true) return;
+  vals[k] = v;
+  if (ctrls[k]) ctrls[k].update();
+  refreshFxLeds();
+  if (send) { queueSend(k); touched(k); }
+}
+
+// shared behaviour: wheel, double-click reset, keyboard
+function attachCommon(node, k) {
+  const m = () => META[k];
+  node.tabIndex = 0;
+  node.setAttribute("role", "slider");
+  node.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const mm = m(), dir = e.deltaY < 0 ? 1 : -1;
+    setVal(k, vals[k] + dir * (isStepped(mm) ? 1 : (mm.max - mm.min) / (e.shiftKey ? 400 : 100)), true);
+  }, { passive: false });
+  node.addEventListener("dblclick", () => setVal(k, m().def, true));
+  node.addEventListener("keydown", (e) => {
+    const mm = m(), step = isStepped(mm) ? 1 : (mm.max - mm.min) / 100;
+    const map = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 };
+    if (map[e.key] !== undefined) { e.preventDefault(); setVal(k, vals[k] + map[e.key] * step, true); }
+    else if (e.key === "Home") { e.preventDefault(); setVal(k, mm.min, true); }
+    else if (e.key === "End") { e.preventDefault(); setVal(k, mm.max, true); }
+  });
+}
+function a11y(node, k, label) {
+  const m = META[k];
+  node.setAttribute("aria-label", label);
+  node.setAttribute("aria-valuemin", m.min); node.setAttribute("aria-valuemax", m.max);
+  node.setAttribute("aria-valuenow", vals[k]); node.setAttribute("aria-valuetext", formatValue(m, vals[k]));
+  node.title = label + ": " + formatValue(m, vals[k]);
+}
+
+// ---- knob ----
+const ARC_R = 26;
+function polar(a) { const r = a * Math.PI / 180; return [30 + ARC_R * Math.sin(r), 30 - ARC_R * Math.cos(r)]; }
+function arc(a0, a1) {
+  if (Math.abs(a1 - a0) < 0.5) return "";
+  const [x0, y0] = polar(a0), [x1, y1] = polar(a1);
+  return "M" + x0.toFixed(2) + " " + y0.toFixed(2) + " A" + ARC_R + " " + ARC_R + " 0 " + (Math.abs(a1 - a0) > 180 ? 1 : 0) + " " + (a1 > a0 ? 1 : 0) + " " + x1.toFixed(2) + " " + y1.toFixed(2);
+}
+function mkKnob(it) {
+  const k = it.k, node = el("div", "knob" + (it.sm ? " sm" : "") + (it.lg ? " lg" : ""));
+  node.innerHTML = '<svg viewBox="0 0 60 60"><path class="track"></path><path class="val"></path></svg><div class="cap"><i></i></div>';
+  const track = $(".track", node), val = $(".val", node), cap = $(".cap", node);
+  track.setAttribute("d", arc(-135, 135));
+  const update = () => {
+    const m = META[k], n = norm(m, vals[k]), a = -135 + 270 * n;
+    cap.style.transform = "rotate(" + a + "deg)";
+    const bipolar = m.min < 0 && m.max > 0, zero = bipolar ? -135 + 270 * norm(m, 0) : -135;
+    val.setAttribute("d", arc(zero, a));
+    a11y(node, k, labels[k] || it.l);
+  };
+  attachCommon(node, k);
+  let drag = null;
+  node.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    node.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, v: vals[k] }; dragging.add(k); node.classList.add("active"); node.focus({ preventScroll: true });
+    e.preventDefault(); touched(k);
+  });
+  node.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const m = META[k], px = e.shiftKey ? 700 : 170;
+    setVal(k, drag.v - (e.clientY - drag.y) / px * (m.max - m.min), true);
+  });
+  const end = () => { drag = null; dragging.delete(k); node.classList.remove("active"); };
+  node.addEventListener("pointerup", end); node.addEventListener("pointercancel", end);
+  ctrls[k] = { update };
+  return node;
+}
+
+// ---- vertical fader ----
+function mkFader(it) {
+  const k = it.k, node = el("div", "fader");
+  node.innerHTML = '<div class="slot"><div class="fill"></div></div><div class="fcap"></div>';
+  const fill = $(".fill", node), fcap = $(".fcap", node);
+  const update = () => {
+    const m = META[k], n = norm(m, vals[k]);
+    fill.style.height = (n * 100) + "%";
+    fcap.style.top = "calc(6px + " + ((1 - n) * 100) + "% - " + ((1 - n) * 12) + "px)";
+    a11y(node, k, labels[k] || it.l);
+  };
+  attachCommon(node, k);
+  const fromY = (e) => { const r = node.getBoundingClientRect(); return 1 - clamp((e.clientY - r.top - 6) / (r.height - 12), 0, 1); };
+  let on = false;
+  node.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    node.setPointerCapture(e.pointerId); on = true; dragging.add(k); node.focus({ preventScroll: true }); e.preventDefault();
+    const m = META[k]; setVal(k, m.min + fromY(e) * (m.max - m.min), true);
+  });
+  node.addEventListener("pointermove", (e) => { if (on) { const m = META[k]; setVal(k, m.min + fromY(e) * (m.max - m.min), true); } });
+  const end = () => { on = false; dragging.delete(k); };
+  node.addEventListener("pointerup", end); node.addEventListener("pointercancel", end);
+  ctrls[k] = { update };
+  return node;
+}
+
+// ---- LED selector (enums and small integer ranges) ----
+function ledSpec(it) {
+  const m = META[it.k];
+  if (it.v) return { v: it.v, n: it.n };
+  return { v: m.options.map((_, i) => i), n: m.options };
+}
+function mkLeds(it) {
+  const k = it.k, spec = ledSpec(it), box = el("div", "leds"), btns = [];
+  box.setAttribute("role", "radiogroup");
+  spec.v.forEach((v, i) => {
+    const b = el("button", "led", spec.n[i]); b.type = "button"; b.setAttribute("role", "radio");
+    b.addEventListener("click", () => setVal(k, v, true));
+    box.appendChild(b); btns.push([v, b]);
+  });
+  ctrls[k] = { update() { for (const [v, b] of btns) { const on = Math.abs(vals[k] - v) < 0.5; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); } } };
+  return box;
+}
+function mkToggle(it) {
+  const k = it.k, b = el("button", "led", it.l); b.type = "button"; b.setAttribute("role", "switch");
+  b.addEventListener("click", () => setVal(k, vals[k] > 0.5 ? 0 : 1, true));
+  ctrls[k] = { update() { const on = vals[k] > 0.5; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); } };
+  return b;
+}
+function mkSelect(it) {
+  const k = it.k, wrap = el("div", "selwrap"), sel = el("select");
+  sel.setAttribute("aria-label", it.l);
+  const fill = () => { sel.textContent = ""; META[k].options.forEach((o, i) => { const op = el("option", "", o); op.value = i; sel.appendChild(op); }); };
+  fill();
+  sel.addEventListener("change", () => setVal(k, parseInt(sel.value, 10), true));
+  wrap.appendChild(sel);
+  ctrls[k] = { update() { if (sel.options.length !== META[k].options.length) fill(); sel.value = String(Math.round(vals[k])); }, refill: fill };
+  return wrap;
+}
+
+function mkItem(it, panel) {
+  labels[it.k] = (panel.short + " " + it.l).trim();
+  let body;
+  if (it.t === "knob") body = mkKnob(it);
+  else if (it.t === "fader") body = mkFader(it);
+  else if (it.t === "leds") body = mkLeds(it);
+  else if (it.t === "toggle") body = mkToggle(it);
+  else body = mkSelect(it);
+  const box = el("div", "ctl");
+  box.appendChild(body);
+  if (it.t !== "toggle") box.appendChild(el("div", "lbl", it.l));
+  return box;
+}
+function mkItems(items, panel, into) {
+  for (const it of items) {
+    if (it.t === "group") {
+      const g = el("div", "group"); g.appendChild(el("h3", "", it.title));
+      const inner = el("div", "items"); mkItems(it.items, panel, inner); g.appendChild(inner); into.appendChild(g);
+    } else into.appendChild(mkItem(it, panel));
+  }
+}
+function mkPanel(p, cls) {
+  const s = el("section", "panel metal" + (cls ? " " + cls : "")); s.id = "p-" + p.id;
+  s.appendChild(el("h2", "", p.title));
+  const inner = el("div", "items"); mkItems(p.items, p, inner); s.appendChild(inner);
+  return s;
+}
+
+// ---- build the page ----
+function build() {
+  const stage = $("#stage");
+  const left = el("div", "col");
+  UI.osc.forEach((p) => left.appendChild(mkPanel(p)));
+  const mixer = mkPanel(UI.mixer, "mixer");
+  const right = el("div", "col");
+  right.appendChild(mkPanel(UI.filter));
+  const envs = el("div", "cols2"); envs.appendChild(mkPanel(UI.menv)); envs.appendChild(mkPanel(UI.aenv)); right.appendChild(envs);
+  const lfos = el("div", "cols2"); UI.lfo.forEach((p) => lfos.appendChild(mkPanel(p))); right.appendChild(lfos);
+  stage.append(left, mixer, right);
+  UI.extra.forEach((p) => $("#extra").appendChild(mkPanel(p)));
+
+  const bar = (p, into) => { const inner = el("div", "items"); mkItems(p.items, p, inner); into.appendChild(inner); };
+  bar(UI.volume, $("#volume")); bar(UI.arp, $("#arp"));
+
+  const list = $("#fxlist"), panels = $("#fxpanels");
+  UI.fx.forEach((p) => {
+    const b = el("button", "led", p.title); b.type = "button"; b.dataset.fx = p.id;
+    b.addEventListener("click", () => selectFx(p.id));
+    list.appendChild(b);
+    const pane = el("div", "fxpanel"); pane.id = "fx-" + p.id; pane.hidden = true;
+    const inner = el("div", "items"); mkItems(p.items, p, inner); pane.appendChild(inner); panels.appendChild(pane);
+  });
+  selectFx("dist");
+  for (let i = 0; i < 8; i++) $("#voices").insertBefore(el("i"), $("#voices small"));
+}
+function selectFx(id) {
+  for (const b of document.querySelectorAll("#fxlist .led")) b.classList.toggle("sel", b.dataset.fx === id);
+  for (const p of document.querySelectorAll(".fxpanel")) p.hidden = p.id !== "fx-" + id;
+}
+function refreshFxLeds() {
+  for (const p of UI.fx) {
+    const b = $('#fxlist [data-fx="' + p.id + '"]');
+    if (b) { const on = !!p.on(vals); b.classList.toggle("on", on); }
+  }
+}
+
+// ======================================================================================================================
+// Programs, banks, import
+// ======================================================================================================================
+function showProgram() {
+  $("#lcdnum").textContent = curName ? String(curPreset + 1).padStart(2, "0") : "--";
+  $("#lcdname").textContent = curName || "TinyV";
+  renderList();
+}
+function stepProgram(d) {
+  const n = bankNames.length || 32;
+  remote.setParam(KEYPFX + "preset", String((curPreset + d + n) % n));
+}
+// Bank selector: Factory (the 32 built-in programs) or Imported (patch files dropped here or found in the module's banks/ folder)
+let importedCount = -1;       // known after an upload in this session; -1 = not known yet
+function bankLabel(b) { return b === 0 ? "Factory" : "Imported" + (importedCount >= 0 ? " (" + importedCount + ")" : ""); }
+function showBank() {
+  const box = $("#banksel");
+  if (!box.children.length) {
+    [0, 1].forEach((b) => {
+      const btn = el("button", "led"); btn.type = "button"; btn.setAttribute("role", "radio"); btn.dataset.bank = b;
+      btn.addEventListener("click", () => remote.setParam(KEYPFX + "bank", String(b)));
+      box.appendChild(btn);
+    });
+  }
+  for (const btn of box.children) {
+    const b = parseInt(btn.dataset.bank, 10);
+    btn.textContent = bankLabel(b);
+    btn.classList.toggle("on", curBank === b);
+    btn.setAttribute("aria-checked", curBank === b);
+  }
+}
+function renderList() {
+  showBank();
+  const box = $("#proglist");
+  if (box.hidden) return;
+  box.textContent = "";
+  const banks = el("div", "banks");
+  [0, 1].forEach((b) => {
+    const btn = el("button", "led" + (curBank === b ? " on" : ""), bankLabel(b)); btn.type = "button";
+    btn.addEventListener("click", (e) => { e.stopPropagation(); remote.setParam(KEYPFX + "bank", String(b)); });
+    banks.appendChild(btn);
+  });
+  box.appendChild(banks);
+  if (!bankNames.length) box.appendChild(el("div", "item", "No programs"));
+  bankNames.forEach((nm, i) => {
+    const b = el("button", "item" + (i === curPreset ? " cur" : ""), String(i + 1).padStart(2, "0") + "  " + nm);
+    b.type = "button"; b.setAttribute("role", "option");
+    b.addEventListener("click", () => { remote.setParam(KEYPFX + "preset", String(i)); closeList(); });
+    box.appendChild(b);
+  });
+  const cur = $(".cur", box); if (cur) box.scrollTop = cur.offsetTop - 80;
+}
+function openList() { $("#proglist").hidden = false; renderList(); }
+function closeList() { $("#proglist").hidden = true; }
+
+let lastRev = null, waitingImport = false;
+function handleImportStatus(s) {
+  let o; try { o = JSON.parse(s); } catch (e) { return; }
+  if (typeof o.bank === "number") { importedCount = o.bank; showBank(); }     // "bank" = programs in the Imported bank
+  if (lastRev === null) { lastRev = o.rev; return; }        // first value after load: not a result of this session
+  if (o.rev === lastRev) return;
+  lastRev = o.rev;
+  if (!waitingImport) return;
+  waitingImport = false;
+  info((o.ok ? "Imported " + o.count + " program" + (o.count === 1 ? "" : "s") : "Import failed") + (o.message ? ": " + o.message : ""));
+}
+
+function uploadFile(file) {
+  if (!file) return;
+  if (file.size > IMPORT_MAX) { info("File too large (max 512 KB)"); return; }
+  const rd = new FileReader();
+  rd.onerror = () => info("Could not read " + file.name);
+  rd.onload = () => {
+    let chunks;
+    try { chunks = importValues(file.name, new Uint8Array(rd.result)); } catch (e) { info(e.message); return; }
+    waitingImport = true;
+    info("Uploading " + file.name + " ...", true);
+    let i = 0;
+    const next = () => {
+      remote.setParam(KEYPFX + "import", chunks[i++]);
+      if (i < chunks.length) setTimeout(next, 25); else info("Uploaded, waiting for the device ...", true);
+    };
+    next();
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+// ======================================================================================================================
+// Incoming parameters
+// ======================================================================================================================
+function onParams(params) {
+  const changed = [];
+  for (const full of Object.keys(params)) {
+    if (full.indexOf(KEYPFX) !== 0) continue;
+    const k = full.slice(KEYPFX.length), raw = params[full];
+    if (META[k]) {
+      if (dragging.has(k)) continue;
+      const v = quant(META[k], parseFloat(raw));
+      if (vals[k] !== v) { vals[k] = v; if (ctrls[k]) ctrls[k].update(); changed.push(k); }
+    } else if (k === "preset_name") { const p = parseProgram(raw); curName = p.name; if (p.n) curPreset = p.n - 1; showProgram(); }
+    else if (k === "preset") { curPreset = parseInt(raw, 10) || 0; showProgram(); }
+    else if (k === "bank") { curBank = parseInt(raw, 10) ? 1 : 0; renderList(); }
+    else if (k === "bank_names") { try { bankNames = JSON.parse(raw).names || []; } catch (e) { bankNames = []; } renderList(); }
+    else if (k === "voices") { const bits = voiceBits(raw); document.querySelectorAll("#voices i").forEach((n, i) => n.classList.toggle("on", !!bits[i])); }
+    else if (k === "import_status") handleImportStatus(raw);
+  }
+  refreshFxLeds();
+  if (changed.length && changed.length <= 2) touched(changed[changed.length - 1]);      // a hardware knob moved
+}
+
+function applyChainParams(list) {
+  if (!Array.isArray(list)) return;
+  for (const p of list) {
+    const m = META[p.key]; if (!m) continue;
+    if (p.type === "enum" && Array.isArray(p.options)) { m.options = p.options; m.min = 0; m.max = p.options.length - 1; }
+    else if (typeof p.min === "number" && typeof p.max === "number") { m.min = p.min; m.max = p.max; }
+    if (typeof p.default === "number") m.def = p.default;
+    if (typeof p.unit === "string") m.unit = p.unit;
+  }
+  for (const k in ctrls) ctrls[k].update();
+}
+
+// ======================================================================================================================
+// Wiring
+// ======================================================================================================================
+function init() {
+  build();
+  for (const k in ctrls) ctrls[k].update();
+  refreshFxLeds();
+  showBank();
+
+  $("#prev").addEventListener("click", () => stepProgram(-1));
+  $("#next").addEventListener("click", () => stepProgram(1));
+  $("#lcd").addEventListener("click", () => { if ($("#proglist").hidden) openList(); else closeList(); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".lcdhost")) closeList(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeList(); });
+  $("#loadbtn").addEventListener("click", () => $("#file").click());
+  $("#file").addEventListener("change", (e) => { uploadFile(e.target.files[0]); e.target.value = ""; });
+
+  const setPage = (p) => {
+    $("#app").dataset.page = p;
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t.dataset.page === p));
+    try { localStorage.setItem("tinyv.page", p); } catch (e) { /* storage unavailable */ }
+    for (const k in ctrls) ctrls[k].update();      // faders measure their height once visible
+  };
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => setPage(t.dataset.page)));
+  const want = new URLSearchParams(location.search).get("page");
+  try { const p = want || localStorage.getItem("tinyv.page"); if (p === "main" || p === "extra") setPage(p); } catch (e) { /* ignore */ }
+
+  // drag and drop of patch files anywhere on the page
+  let depth = 0;
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0;
+  window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; document.body.classList.add("dragging"); e.preventDefault(); } });
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
+  window.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; document.body.classList.remove("dragging");
+    const files = e.dataTransfer.files;
+    if (files.length > 1) info("Only the first file is loaded; drop one at a time");
+    uploadFile(files[0]);
+  });
+
+  remote.onParamChange(onParams);
+  Promise.resolve(remote.getChainParams && remote.getChainParams()).then(applyChainParams, () => {});
+  window.addEventListener("resize", () => { for (const k in ctrls) ctrls[k].update(); });
+}
+init();
+</script>
+</body>
+</html>

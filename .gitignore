@@ -1,0 +1,20 @@
+build/
+build-*/
+dist/
+TinyV.tar.gz
+*.exe
+*.pdb
+# third-party patch data stays local
+banks/
+*.syx
+*.fxb
+*.fxp
+# black-box calibration: reference renders and third-party patch files never leave this machine
+calibration/ref/
+calibration/out/
+calibration/**/*.wav
+calibration/**/*.syx
+calibration/**/*.fxb
+calibration/**/*.fxp
+calibration/**/*.mid
+__pycache__/
