@@ -26,36 +26,48 @@ bool supported(const char* name)
            strcasecmp(dot, ".fxp") == 0 || strcasecmp(dot, ".fxb") == 0 || strcasecmp(dot, ".json") == 0;
 }
 
+constexpr int kMaxNames = 64;
+char g_names[kMaxNames][64];
+TinyVPatch g_scratch[kBankMaxPatches];
+
 } // namespace
 
-int scanBankFolder(const char* dir, TinyVPatch* out, int maxOut, int* count, char* bankName, int bankNameCap)
+int scanBankFolder(const char* dir, BankSink sink, void* ctx, int maxBanks)
 {
-    if (!dir || !out || !count) return 0;
+    if (!dir || !sink) return 0;
     DIR* d = opendir(dir);
     if (!d) return 0;
-    int files = 0;
-    char firstName[64] = { 0 };
+    int n = 0;
     while (struct dirent* e = readdir(d)) {
-        if (e->d_name[0] == '.' || !supported(e->d_name) || *count >= maxOut) continue;
-        char path[768];
-        if (std::snprintf(path, sizeof path, "%s/%s", dir, e->d_name) >= static_cast<int>(sizeof path)) continue;
-        FILE* f = std::fopen(path, "rb");
-        if (!f) continue;
-        const size_t n = std::fread(g_fileBuf, 1, kMaxFile, f);
-        std::fclose(f);
-        char hint[64];
-        std::snprintf(hint, sizeof hint, "%s", e->d_name);
-        if (char* dot = std::strrchr(hint, '.')) *dot = 0;
-        const ImportResult r = VStationImporter::importAny(g_fileBuf, n, out + *count, maxOut - *count, hint);
-        if (r.count > 0) {
-            if (!files) std::snprintf(firstName, sizeof firstName, "%s", hint);
-            *count += r.count;
-            ++files;
+        if (e->d_name[0] == '.' || !supported(e->d_name) || n >= kMaxNames || std::strlen(e->d_name) >= sizeof g_names[0]) continue;
+        int i = n++;
+        std::snprintf(g_names[i], sizeof g_names[i], "%s", e->d_name);
+        for (; i > 0 && std::strcmp(g_names[i - 1], g_names[i]) > 0; --i) {   // insertion sort: stable bank order
+            char t[64];
+            std::memcpy(t, g_names[i], sizeof t);
+            std::memcpy(g_names[i], g_names[i - 1], sizeof t);
+            std::memcpy(g_names[i - 1], t, sizeof t);
         }
     }
     closedir(d);
-    if (bankName && bankNameCap > 0) std::snprintf(bankName, static_cast<size_t>(bankNameCap), "%s", files == 1 ? firstName : "Banks Folder");
-    return files;
+    int banks = 0;
+    for (int i = 0; i < n && banks < maxBanks; ++i) {
+        char path[768];
+        if (std::snprintf(path, sizeof path, "%s/%s", dir, g_names[i]) >= static_cast<int>(sizeof path)) continue;
+        FILE* f = std::fopen(path, "rb");
+        if (!f) continue;
+        const size_t len = std::fread(g_fileBuf, 1, kMaxFile, f);
+        std::fclose(f);
+        char hint[64];
+        std::snprintf(hint, sizeof hint, "%s", g_names[i]);
+        if (char* dot = std::strrchr(hint, '.')) *dot = 0;
+        const ImportResult r = VStationImporter::importAny(g_fileBuf, len, g_scratch, kBankMaxPatches, hint);
+        if (r.count > 0) {
+            sink(ctx, hint, g_scratch, r.count);
+            ++banks;
+        }
+    }
+    return banks;
 }
 
 } // namespace move

@@ -5,32 +5,42 @@ The DSP core has no framework, OS or GPL dependencies so it can later be wrapped
 
 ## Sound engine
 - **Voices:** 8-voice polyphony, Mono and Legato modes, up to 8-voice unison with continuous detune and stereo spread,
-  exponential or linear portamento with auto-glide, per-oscillator VCO drift.
+  exponential or linear portamento with auto-glide, per-oscillator VCO drift and fixed random detune.
 - **Oscillators (3):** band-limited (polyBLEP/polyBLAMP) sine, triangle, saw and variable-width pulse with LFO / envelope
-  PWM; octave -2..+2, semitone -12..+12, detune +-50 cents.
-- **Cross-mod & mixer:** Osc 1 -> 2 hard sync (band-limited), Osc 2 -> 3 FM, ring modulator (Osc 1 x Osc 2),
+  PWM (the pulse width wraps around); octave -2..+2, semitone -12..+12, detune +-50 cents; free-running phase or
+  reset to one of 15 start phases.
+- **Cross-mod & mixer:** Osc 1 -> 2 hard sync (band-limited), Osc 2 -> 3 through-zero FM with its own attack/decay
+  envelope, ring modulator (Osc 1 x Osc 2),
   white/pink noise, individual levels.
 - **Filter:** soft-clipping pre-filter drive into a zero-delay-feedback state-variable filter: LP / BP / HP, 12 or
   24 dB/oct, self-oscillating resonance, key tracking, velocity, bipolar envelope and LFO 2 depth.
-- **Modulation:** 2 exponential ADSR envelopes (amp + filter/pitch, single/multi trigger), 2 LFOs (sine, triangle, saw,
+- **Modulation:** 2 exponential ADSR envelopes (amp + filter/pitch, single/multi trigger, signed velocity depth), 2 LFOs (sine, triangle, saw,
   square, S&H) with free rate or host-tempo sync, key sync and delayed fade-in. Mod wheel vibrato / cutoff, pitch bend.
 - **Arpeggiator:** host-tempo synced; Up, Down, Up/Down, Random, Played, Chord; 1-4 octaves; gate length (100 % ties).
 - **FX chain:** distortion (soft/hard + tone) -> 2-band shelving EQ -> BBD-style chorus or 6-stage phaser -> tempo-synced
-  stereo / ping-pong delay with damping -> 8-line FDN reverb -> pan / auto-pan.
+  stereo / ping-pong delay with damping, left/right time ratio and width -> 8-line FDN reverb -> pan / auto-pan.
 - **32 original factory programs:** leads, supersaw pads, hoover-style basses, acid lines, plucks and arps, level-matched.
 
 ## Banks and the user interfaces
-There are two banks. **Factory** holds the 32 built-in programs. **Imported** holds every patch file you bring in, as one
-separate bank, so your own sounds never mix with the factory ones.
+**Factory** holds the 32 built-in programs and cannot be changed. Beside it there are up to 8 **user banks** of up to 512
+programs each, so your own sounds never mix with the factory ones. Every patch file in the module's `banks/` folder becomes
+one user bank, named after the file.
 - **Remote UI** (`http://move.local:7700/remote-ui`): a brushed-metal panel with the V-Station-style layout (oscillators,
-  mixer, filter, envelopes, LFOs, arpeggiator, effects, portamento), a Main / Extra page switch, an LCD with a program list,
-  a Factory / Imported bank switch, and drag-and-drop patch loading. Opened as a plain file it runs against a local mock.
+  mixer, filter, envelopes, LFOs, arpeggiator, effects, portamento), a Main / Extra page switch and an LCD with a program
+  list. The bank section selects a bank, creates, renames and deletes user banks, renames, deletes and copies programs
+  (Factory programs can be copied into a user bank), and imports a file into a new bank or into an existing one, by button
+  or by dropping the file anywhere. Destructive buttons ask twice. Opened as a plain file it runs against a local mock.
 - **Move display:** 14 pages of 8 encoders (Left/Right or the Track buttons change page). The jog wheel scrolls the
-  programs of the current bank and loads each as you go; clicking the jog wheel switches between Factory and Imported.
+  programs of the current bank and loads each as you go; clicking the jog wheel steps to the next bank that has programs.
+- **Saving:** *Save sound to...* stores the sound you are editing as a new program in a user bank, and *Overwrite* replaces the
+  selected program. Edits live in memory (the audio thread may not touch files) until you press *Save to Move*, which writes
+  the bank as a `.json` file into `/data/UserData/schwung/tinyv_banks/` on the device; every file there is loaded as a bank
+  when the module loads, and replaces a `banks/` bank of the same name. *Download* gives you the same file on your computer
+  (use the manager's Pop out window; downloads are blocked inside the embedded page). A bullet marks banks with unsaved changes.
 
 ## Patch import
-Drop files into the module's `banks/` folder (read when the module loads) or onto the Remote UI (anywhere on the page, up
-to 512 KB per file):
+Drop files into the module's `banks/` folder (read when the module loads, one bank per file) or onto the Remote UI
+(anywhere on the page, up to 512 KB per file; the "into" selector picks a new or an existing bank):
 - K-Station / V-Station SysEx program dumps (270 bytes) and multi-patch bank files, program-pair dumps; X-Station dumps leniently.
 - Standard MIDI files with embedded dumps (the V-Station's export format).
 - V-Station `.fxp` / `.fxb`: embedded SysEx is decoded exactly; other chunk layouts are mapped approximately.

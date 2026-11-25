@@ -80,19 +80,20 @@ eq(api.voiceBits("5"), [true, false, true, false, false, false, false, false], "
 
 // import protocol: base64 chunks, every value >= 256 characters, reassembles to the original bytes
 const sample = Uint8Array.from({ length: 100000 }, (_, i) => (i * 37 + 11) & 255);
-const vals = api.importValues("My|Bank/1.syx", sample);
+const vals = api.importValues("My|Bank/1.syx", sample, 3);
 eq(vals.length, Math.ceil(Math.ceil(sample.length / 3) * 4 / api.IMPORT_CHUNK), "chunk count");
 let joined = "";
 vals.forEach((v, i) => {
-    const m = /^(\d+)\/(\d+)\/([^|]*)\|(.*)$/s.exec(v);
-    check(m && +m[1] === i && +m[2] === vals.length, "chunk " + i + " header");
+    const m = /^(\d+)\/(\d+)\/(\d+)\/([^|]*)\|(.*)$/s.exec(v);
+    check(m && +m[1] === i && +m[2] === vals.length && +m[3] === 3, "chunk " + i + " header carries the target bank");
     check(v.length >= api.IMPORT_MIN_LEN, "chunk " + i + " padded to >= 256 characters");
-    check(m && !/[\/|]/.test(m[3]) && m[3] === "My_Bank_1.syx", "file name sanitised: " + (m && m[3]));
-    joined += m[4].trimEnd();
+    check(m && !/[\/|]/.test(m[4]) && m[4] === "My_Bank_1.syx", "file name sanitised: " + (m && m[4]));
+    joined += m[5].trimEnd();
 });
 check(Buffer.from(joined, "base64").equals(Buffer.from(sample)), "chunks reassemble to the original file");
 const tiny = api.importValues("a.mid", Uint8Array.of(1, 2, 3));
-check(tiny.length === 1 && tiny[0].length >= 256 && tiny[0].startsWith("0/1/a.mid|AQID"), "small file is one padded chunk");
+eq(api.importValues("a.mid", Uint8Array.of(1), -5)[0].slice(0, 8), "0/1/0/a.", "a negative target means a new bank");
+check(tiny.length === 1 && tiny[0].length >= 256 && tiny[0].startsWith("0/1/0/a.mid|AQID"), "small file is one padded chunk");
 let threw = false; try { api.importValues("x", new Uint8Array(api.IMPORT_MAX + 1)); } catch (e) { threw = true; }
 check(threw, "files over 512 KB are refused");
 threw = false; try { api.importValues("x", new Uint8Array(0)); } catch (e) { threw = true; }
@@ -121,14 +122,14 @@ let d = boot();
 check(typeof d.ctx.init === "function" && typeof d.ctx.tick === "function" && typeof d.ctx.onMidiMessageInternal === "function", "ui.js exports init/tick/onMidiMessageInternal");
 d.store.cutoff = "0.65";
 d.ctx.init(); d.ctx.tick();
-check(d.log.prints.some((p) => p[2].indexOf("1/14 Main/Filter") === 0), "first page title drawn");
+check(d.log.prints.some((p) => p[2].indexOf("1/15 Main/Filter") === 0), "first page title drawn");
 d.log.sets.length = 0;
 d.cc(71, 4);                                           // encoder 1 = cutoff
 check(d.log.sets.length === 1 && d.log.sets[0][0] === "cutoff" && parseFloat(d.log.sets[0][1]) > 0.65, "encoder 1 raises cutoff");
 d.cc(63, 127); d.ctx.tick();                           // Right -> page 2
-check(d.log.prints.some((p) => p[2].indexOf("2/14 Oscillators") === 0), "Right switches page");
-d.cc(62, 127); d.cc(62, 127); d.ctx.tick();            // Left twice -> wraps to page 14
-check(d.log.prints.some((p) => p[2].indexOf("14/14") === 0), "Left wraps to the last page");
+check(d.log.prints.some((p) => p[2].indexOf("2/15 Oscillators") === 0), "Right switches page");
+d.cc(62, 127); d.cc(62, 127); d.ctx.tick();            // Left twice -> wraps to page 15
+check(d.log.prints.some((p) => p[2].indexOf("15/15") === 0), "Left wraps to the last page");
 
 // every page draws inside the 128x64 screen with no overlapping text columns
 d = boot(); d.ctx.init();
@@ -151,7 +152,7 @@ check(d.log.sets.some((s) => s[0] === "preset" && s[1] === "1"), "jog wheel load
 d.cc(14, 127);
 check(d.log.sets.some((s) => s[0] === "preset" && s[1] === "0"), "jog wheel back");
 d.log.sets.length = 0; d.cc(3, 127); d.ctx.tick();
-check(!d.log.sets.some((s) => s[0] === "bank") && d.log.prints.some((p) => /No imported bank/.test(p[2])), "jog click with no imported bank says so");
+check(!d.log.sets.some((s) => s[0] === "bank") && d.log.prints.some((p) => /No other bank/.test(p[2])), "jog click with no user bank says so");
 d = boot({ bank_list: '[{"index":0,"label":"Factory (32)"},{"index":1,"label":"S2I Revival (400)"}]' });
 d.ctx.init(); d.log.sets.length = 0;
 d.cc(3, 127);

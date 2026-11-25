@@ -21,13 +21,14 @@ const Page kPages[kNumPages] = {
     { "Arp/Unison", { P_ARP_ON, P_ARP_MODE, P_ARP_OCTAVES, P_ARP_RATE, P_ARP_GATE, P_UNISON, P_UNI_DETUNE, P_VOICE_MODE } },
 
     { "Mixer", { P_OSC1_LEVEL, P_OSC2_LEVEL, P_OSC3_LEVEL, P_NOISE_LEVEL, P_RING_LEVEL, P_NOISE_TYPE, P_FM_ENV, P_GLIDE } },
-    { "Osc 1", { P_OSC1_OCT, P_OSC1_SEMI, P_OSC1_CENTS, P_OSC1_PW, P_OSC1_PWM_ENV, P_OSC1_LFO_PITCH, P_OSC1_ENV_PITCH, -1 } },
-    { "Osc 2", { P_OSC2_OCT, P_OSC2_PW, P_OSC2_PWM_LFO, P_OSC2_PWM_ENV, P_OSC2_LFO_PITCH, P_OSC2_ENV_PITCH, -1, -1 } },
-    { "Osc 3", { P_OSC3_OCT, P_OSC3_CENTS, P_OSC3_PW, P_OSC3_PWM_LFO, P_OSC3_PWM_ENV, P_OSC3_LFO_PITCH, P_OSC3_ENV_PITCH, -1 } },
+    { "Osc 1", { P_OSC1_OCT, P_OSC1_SEMI, P_OSC1_CENTS, P_OSC1_PW, P_OSC1_PWM_ENV, P_OSC1_LFO_PITCH, P_OSC1_ENV_PITCH, P_RAND_DETUNE } },
+    { "Osc 2", { P_OSC2_OCT, P_OSC2_PW, P_OSC2_PWM_LFO, P_OSC2_PWM_ENV, P_OSC2_LFO_PITCH, P_OSC2_ENV_PITCH, P_FM_ATTACK, P_FM_DECAY } },
+    { "Osc 3", { P_OSC3_OCT, P_OSC3_CENTS, P_OSC3_PW, P_OSC3_PWM_LFO, P_OSC3_PWM_ENV, P_OSC3_LFO_PITCH, P_OSC3_ENV_PITCH, P_FM_VEL } },
     { "Voice", { P_UNI_SPREAD, P_GLIDE_MODE, P_GLIDE_AUTO, P_DRIFT, P_BEND_RANGE, P_OSC_RESET, P_WHEEL_VIB, P_WHEEL_CUTOFF } },
     { "Mod/Vel", { P_FILTER_VEL, P_ENV1_VEL, P_ENV2_VEL, P_ENV1_TRIGGER, P_ENV2_TRIGGER, P_LFO1_KEYSYNC, P_LFO2_KEYSYNC, P_LFO2_SYNC } },
     { "FX Detail", { P_DIST_TYPE, P_DIST_TONE, P_EQ_LOW, P_EQ_HIGH, P_MOD_RATE, P_MOD_DEPTH, P_MOD_FEEDBACK, P_DELAY_TIME } },
     { "Space/Pan", { P_DELAY_PINGPONG, P_DELAY_DAMP, P_REVERB_DAMP, P_PAN, P_AUTOPAN_DEPTH, P_AUTOPAN_RATE, P_AUTOPAN_SYNC, P_LFO2_DELAY } },
+    { "FX More", { P_DELAY_RATIO, P_DELAY_WIDTH, -1, -1, -1, -1, -1, -1 } },
 };
 
 namespace {
@@ -66,6 +67,7 @@ const char* vizFor(int id)
     case P_ENV2_SUSTAIN: return "{\"group\":\"mod\",\"role\":\"sustain\"}";
     case P_ENV2_RELEASE: return "{\"group\":\"mod\",\"role\":\"release\"}";
     case P_OSC1_WAVE: case P_OSC2_WAVE: case P_OSC3_WAVE: return "{\"kind\":\"waveform\"}";
+    case P_BEND_RANGE: return "{\"extra_keys\":[\"export_data\"]}";   // volume already names four; a component may name 16 in all
     case P_VOLUME: return "{\"kind\":\"fader\",\"extra_keys\":[\"voices\",\"preset_name\",\"import_status\",\"bank_names\"]}";
     default: return nullptr;
     }
@@ -136,7 +138,7 @@ int chainParamsJson(char* buf, int cap)
     }
     // Program selection (the root preset browser and the Select Bank level write these)
     w.put(",{\"key\":\"preset\",\"name\":\"Program\",\"type\":\"int\",\"min\":0,\"max\":511,\"default\":0}");
-    w.put(",{\"key\":\"bank\",\"name\":\"Bank\",\"type\":\"int\",\"min\":0,\"max\":1,\"default\":0}");
+    w.put(",{\"key\":\"bank\",\"name\":\"Bank\",\"type\":\"int\",\"min\":0,\"max\":8,\"default\":0}");
     w.put("]");
     return w.finish();
 }

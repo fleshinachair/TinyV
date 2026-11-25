@@ -56,8 +56,9 @@ enum ParamId : int {
     P_GLIDE_MODE,      // Exp | Linear
     P_GLIDE_AUTO,      // glide only between overlapping (legato) notes
     P_DRIFT,
+    P_RAND_DETUNE,     // fixed per-voice, per-oscillator detune offsets (K-Station "random detune")
     P_BEND_RANGE,
-    P_OSC_RESET,       // reset oscillator phases on note-on
+    P_OSC_RESET,       // oscillator phases on note-on: Off (free running) or reset to one of 15 start phases
     P_WHEEL_VIB,       // mod wheel -> LFO1 vibrato depth
     P_WHEEL_CUTOFF,    // mod wheel -> filter cutoff
 
@@ -71,7 +72,8 @@ enum ParamId : int {
     // Cross-mod and mixer
     P_SYNC,            // osc1 -> osc2 hard sync
     P_FM_AMOUNT,       // osc2 -> osc3 FM
-    P_FM_ENV,          // env2 -> FM amount
+    P_FM_ENV,          // FM envelope -> FM amount
+    P_FM_ATTACK, P_FM_DECAY, P_FM_VEL,   // FM envelope (attack / decay to zero) and its velocity depth
     P_OSC1_LEVEL, P_OSC2_LEVEL, P_OSC3_LEVEL,
     P_NOISE_LEVEL, P_NOISE_TYPE, P_RING_LEVEL,
 
@@ -100,6 +102,8 @@ enum ParamId : int {
     P_MOD_MODE, P_MOD_RATE, P_MOD_DEPTH, P_MOD_FEEDBACK, P_MOD_MIX,
     // FX 4: delay
     P_DELAY_MIX, P_DELAY_TIME, P_DELAY_SYNC, P_DELAY_FEEDBACK, P_DELAY_PINGPONG, P_DELAY_DAMP,
+    P_DELAY_RATIO,     // left : right delay time ratio (K-Station style; 1/Off = right line off)
+    P_DELAY_WIDTH,     // 1 = each line to its own side, 0 = both lines mixed to the centre
     // FX 5: reverb
     P_REVERB_MIX, P_REVERB_SIZE, P_REVERB_DAMP,
     // FX 6: pan
@@ -140,8 +144,10 @@ constexpr ParamInfo kParams[P_COUNT] = {
     { "glide_mode", "Glide Mode", "GlMode", 0, 1, 0, ParamType::Enum, "Exp|Linear", "", PF_NONE },
     { "glide_auto", "Auto Glide", "AutoGl", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
     { "drift", "VCO Drift", "Drift", 0, 1, 0.15f, ParamType::Float, nullptr, "", PF_NONE },
+    { "rand_detune", "Random Detune", "RndDet", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "bend_range", "Bend Range", "Bend", 0, 12, 2, ParamType::Int, nullptr, "st", PF_NONE },
-    { "osc_reset", "Osc Phase Reset", "OscRst", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
+    { "osc_reset", "Osc Phase Reset", "OscRst", 0, 15, 0, ParamType::Enum,
+      "Off|0deg|24deg|48deg|72deg|96deg|120deg|144deg|168deg|192deg|216deg|240deg|264deg|288deg|312deg|336deg", "", PF_NONE },
     { "wheel_vib", "Wheel Vibrato", "WhlVib", 0, 1, 0.3f, ParamType::Float, nullptr, "", PF_NONE },
     { "wheel_cutoff", "Wheel Cutoff", "WhlCut", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
 
@@ -151,7 +157,10 @@ constexpr ParamInfo kParams[P_COUNT] = {
 
     { "sync", "Osc1>2 Sync", "Sync", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
     { "fm_amount", "Osc2>3 FM", "FM", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
-    { "fm_env", "FM Env2 Depth", "FMEnv", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
+    { "fm_env", "FM Env Depth", "FMEnv", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
+    { "fm_attack", "FM Env Attack", "FMAtk", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
+    { "fm_decay", "FM Env Decay", "FMDec", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
+    { "fm_vel", "FM Velocity", "FMVel", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "osc1_level", "Osc1 Level", "O1Lvl", 0, 1, 0.8f, ParamType::Float, nullptr, "", PF_NONE },
     { "osc2_level", "Osc2 Level", "O2Lvl", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "osc3_level", "Osc3 Level", "O3Lvl", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
@@ -166,29 +175,29 @@ constexpr ParamInfo kParams[P_COUNT] = {
     { "resonance", "Resonance", "Reso", 0, 1, 0.15f, ParamType::Float, nullptr, "", PF_NONE },
     { "key_track", "Key Tracking", "KeyTrk", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
     { "filter_vel", "Filter Velocity", "FltVel", 0, 1, 0.3f, ParamType::Float, nullptr, "", PF_NONE },
-    { "filter_env", "Filter Env2 Depth", "FltEnv", -1, 1, 0.3f, ParamType::Float, nullptr, "", PF_NONE },
+    { "filter_env", "Filter Env2 Depth", "FltEnv", -1, 1, 0.5646f, ParamType::Float, nullptr, "", PF_NONE },
     { "filter_lfo", "Filter LFO2 Depth", "FltLfo", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
 
-    { "env1_attack", "Amp Attack", "AAtk", 0, 1, 0.02f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env1_decay", "Amp Decay", "ADec", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env1_attack", "Amp Attack", "AAtk", 0, 1, 0.0174f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env1_decay", "Amp Decay", "ADec", 0, 1, 0.4341f, ParamType::Float, nullptr, "", PF_NONE },
     { "env1_sustain", "Amp Sustain", "ASus", 0, 1, 0.8f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env1_release", "Amp Release", "ARel", 0, 1, 0.35f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env1_vel", "Amp Velocity", "AVel", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env1_release", "Amp Release", "ARel", 0, 1, 0.3039f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env1_vel", "Amp Velocity", "AVel", -1, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
     { "env1_trigger", "Amp Env Trigger", "ATrig", 0, 1, 1, ParamType::Enum, "Single|Multi", "", PF_NONE },
-    { "env2_attack", "Mod Attack", "MAtk", 0, 1, 0.02f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env2_decay", "Mod Decay", "MDec", 0, 1, 0.45f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env2_attack", "Mod Attack", "MAtk", 0, 1, 0.0174f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env2_decay", "Mod Decay", "MDec", 0, 1, 0.3907f, ParamType::Float, nullptr, "", PF_NONE },
     { "env2_sustain", "Mod Sustain", "MSus", 0, 1, 0.3f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env2_release", "Mod Release", "MRel", 0, 1, 0.35f, ParamType::Float, nullptr, "", PF_NONE },
-    { "env2_vel", "Mod Velocity", "MVel", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
+    { "env2_release", "Mod Release", "MRel", 0, 1, 0.3039f, ParamType::Float, nullptr, "", PF_NONE },
+    { "env2_vel", "Mod Velocity", "MVel", -1, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "env2_trigger", "Mod Env Trigger", "MTrig", 0, 1, 1, ParamType::Enum, "Single|Multi", "", PF_NONE },
 
     { "lfo1_wave", "LFO1 Wave", "L1Wave", 0, 4, 1, ParamType::Enum, "Sine|Tri|Saw|Square|S&H", "", PF_NONE },
-    { "lfo1_rate", "LFO1 Rate", "L1Rate", 0, 1, 0.45f, ParamType::Float, nullptr, "", PF_NONE },
+    { "lfo1_rate", "LFO1 Rate", "L1Rate", 0, 1, 0.4343f, ParamType::Float, nullptr, "", PF_NONE },
     { "lfo1_sync", "LFO1 Sync", "L1Sync", 0, kNumSyncDivs, 0, ParamType::Enum, "Off|" TINYV_SYNC_DIVS, "", PF_NONE },
     { "lfo1_keysync", "LFO1 Key Sync", "L1Key", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
     { "lfo1_delay", "LFO1 Delay", "L1Dly", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "lfo2_wave", "LFO2 Wave", "L2Wave", 0, 4, 1, ParamType::Enum, "Sine|Tri|Saw|Square|S&H", "", PF_NONE },
-    { "lfo2_rate", "LFO2 Rate", "L2Rate", 0, 1, 0.35f, ParamType::Float, nullptr, "", PF_NONE },
+    { "lfo2_rate", "LFO2 Rate", "L2Rate", 0, 1, 0.354f, ParamType::Float, nullptr, "", PF_NONE },
     { "lfo2_sync", "LFO2 Sync", "L2Sync", 0, kNumSyncDivs, 0, ParamType::Enum, "Off|" TINYV_SYNC_DIVS, "", PF_NONE },
     { "lfo2_keysync", "LFO2 Key Sync", "L2Key", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
     { "lfo2_delay", "LFO2 Delay", "L2Dly", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
@@ -205,7 +214,7 @@ constexpr ParamInfo kParams[P_COUNT] = {
     { "eq_low", "EQ Low", "EQLow", -12, 12, 0, ParamType::Float, nullptr, "dB", PF_NONE },
     { "eq_high", "EQ High", "EQHigh", -12, 12, 0, ParamType::Float, nullptr, "dB", PF_NONE },
     { "mod_mode", "Chorus/Phaser", "ModFX", 0, 2, 0, ParamType::Enum, "Off|Chorus|Phaser", "", PF_NONE },
-    { "mod_rate", "Mod FX Rate", "ModRate", 0, 1, 0.3f, ParamType::Float, nullptr, "", PF_NONE },
+    { "mod_rate", "Mod FX Rate", "ModRate", 0, 1, 0.2279f, ParamType::Float, nullptr, "", PF_NONE },
     { "mod_depth", "Mod FX Depth", "ModDep", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
     { "mod_feedback", "Mod FX Feedback", "ModFb", 0, 1, 0.2f, ParamType::Float, nullptr, "", PF_NONE },
     { "mod_mix", "Mod FX Mix", "ModMix", 0, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },
@@ -215,6 +224,9 @@ constexpr ParamInfo kParams[P_COUNT] = {
     { "delay_feedback", "Delay Feedback", "DlyFb", 0, 1, 0.35f, ParamType::Float, nullptr, "", PF_NONE },
     { "delay_pingpong", "Ping-Pong", "PngPong", 0, 1, 1, ParamType::Bool, "Off|On", "", PF_NONE },
     { "delay_damp", "Delay Damping", "DlyDamp", 0, 1, 0.4f, ParamType::Float, nullptr, "", PF_NONE },
+    { "delay_ratio", "Delay L/R Ratio", "DlyRat", 0, 11, 0, ParamType::Enum,
+      "1/1|4/3|3/4|3/2|2/3|2/1|1/2|3/1|1/3|4/1|1/4|1/Off", "", PF_NONE },
+    { "delay_width", "Delay Width", "DlyWid", 0, 1, 1, ParamType::Float, nullptr, "", PF_NONE },
     { "reverb_mix", "Reverb Mix", "RevMix", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
     { "reverb_size", "Reverb Size", "RevSize", 0, 1, 0.6f, ParamType::Float, nullptr, "", PF_NONE },
     { "reverb_damp", "Reverb Damping", "RevDamp", 0, 1, 0.4f, ParamType::Float, nullptr, "", PF_NONE },

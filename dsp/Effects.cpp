@@ -103,7 +103,7 @@ void ModFx::set(int mode, float rate, float depth, float feedback, float mix, fl
     if (mode != mode_) reset();
     mode_ = mode;
     sr_ = sampleRate;
-    rateHz_ = 0.05f * std::pow(160.0f, clampv(rate, 0.0f, 1.0f));   // 0.05 .. 8 Hz
+    rateHz_ = 0.05f * std::pow(800.0f, clampv(rate, 0.0f, 1.0f));   // 0.05 .. 40 Hz
     depth_ = clampv(depth, 0.0f, 1.0f);
     feedback_ = clampv(feedback, 0.0f, 1.0f);
     mix_ = clampv(mix, 0.0f, 1.0f);
@@ -206,11 +206,22 @@ int ModFx::debugCountDenormals() const
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Delay
-void StereoDelay::set(float mix, float seconds, float feedback, bool pingPong, float damp, float sampleRate)
+void StereoDelay::set(float mix, float seconds, float feedback, bool pingPong, float damp, int ratio, float width,
+                      float sampleRate)
 {
+    // Left : right time ratios (the longer side gets the set time); 1/Off silences the right line.
+    static constexpr float kRatio[12][2] = { { 1, 1 }, { 4, 3 }, { 3, 4 }, { 3, 2 }, { 2, 3 }, { 2, 1 }, { 1, 2 },
+                                             { 3, 1 }, { 1, 3 }, { 4, 1 }, { 1, 4 }, { 1, 1 } };
+    const int r = ratio < 0 ? 0 : (ratio > 11 ? 11 : ratio);
+    const float big = kRatio[r][0] > kRatio[r][1] ? kRatio[r][0] : kRatio[r][1];
     mix_ = clampv(mix, 0.0f, 1.0f);
-    target_ = clampv(seconds * sampleRate, 1.0f, static_cast<float>(kBuf - 4));
-    if (first_) { cur_ = target_; first_ = false; }
+    for (int c = 0; c < 2; ++c) {
+        target_[c] = clampv(seconds * sampleRate * kRatio[r][c] / big, 1.0f, static_cast<float>(kBuf - 4));
+        if (first_) cur_[c] = target_[c];
+    }
+    first_ = false;
+    rightOff_ = r == 11;
+    cross_ = 1.0f - clampv(width, 0.0f, 1.0f);
     feedback_ = clampv(feedback, 0.0f, 1.0f) * 0.95f;
     if (pingPong != pingPong_) { lp_[0] = lp_[1] = 0.0f; }
     pingPong_ = pingPong;
@@ -223,20 +234,25 @@ void StereoDelay::reset()
     for (auto& b : buf_) for (float& s : b) s = 0.0f;
     lp_[0] = lp_[1] = 0.0f;
     w_ = 0;
-    cur_ = target_;
+    cur_[0] = target_[0];
+    cur_[1] = target_[1];
 }
 
 void StereoDelay::process(float* L, float* R, int n)
 {
     const int mask = kBuf - 1;
     for (int i = 0; i < n; ++i) {
-        cur_ += (target_ - cur_) * smooth_;   // tape-style glide on time changes, no clicks
-        const float rp = static_cast<float>(w_) - cur_;
-        const float fl = std::floor(rp);
-        const int i0 = static_cast<int>(fl) & mask, i1 = (i0 + 1) & mask;
-        const float fr = rp - fl;
-        const float rl = buf_[0][i0] + (buf_[0][i1] - buf_[0][i0]) * fr;
-        const float rr = buf_[1][i0] + (buf_[1][i1] - buf_[1][i0]) * fr;
+        float rd[2];
+        for (int c = 0; c < 2; ++c) {
+            cur_[c] += (target_[c] - cur_[c]) * smooth_;   // tape-style glide on time changes, no clicks
+            const float rp = static_cast<float>(w_) - cur_[c];
+            const float fl = std::floor(rp);
+            const int i0 = static_cast<int>(fl) & mask, i1 = (i0 + 1) & mask;
+            const float fr = rp - fl;
+            rd[c] = buf_[c][i0] + (buf_[c][i1] - buf_[c][i0]) * fr;
+        }
+        const float rl = rd[0];
+        const float rr = rightOff_ ? 0.0f : rd[1];
         lp_[0] += (rl - lp_[0]) * dampCoef_;
         lp_[1] += (rr - lp_[1]) * dampCoef_;
         const float xl = L[i], xr = R[i];
@@ -251,8 +267,8 @@ void StereoDelay::process(float* L, float* R, int n)
         buf_[0][w_] = flushTiny(clampv(inL, -4.0f, 4.0f));
         buf_[1][w_] = flushTiny(clampv(inR, -4.0f, 4.0f));
         w_ = (w_ + 1) & mask;
-        L[i] = xl + rl * mix_;
-        R[i] = xr + rr * mix_;
+        L[i] = xl + (rl + cross_ * rr) * mix_;
+        R[i] = xr + (rr + cross_ * rl) * mix_;
     }
     lp_[0] = flushTiny(lp_[0]);
     lp_[1] = flushTiny(lp_[1]);
@@ -274,8 +290,14 @@ static const float kInSign[Reverb::kLines] = { 1, -1, 1, -1, -1, 1, -1, 1 };
 void Reverb::set(float mix, float size, float damp, float sampleRate)
 {
     sr_ = sampleRate;
-    mix_ = clampv(mix, 0.0f, 1.0f);
     const float s = clampv(size, 0.0f, 1.0f);
+    // Wet make-up by size: the network's own output energy grows with the decay time; this keeps the wet level close
+    // to a K-Station reverb at the same decay time (black-box measured: its wet level changes only gently with decay).
+    static constexpr float kMakeupDb[11] = { 20.0f, 18.5f, 15.8f, 9.9f, 6.8f, 5.0f, 3.5f, 2.1f, 1.6f, 2.4f, 2.4f };   // size 0 .. 1
+    const float fi = s * 10.0f;
+    const int ii = fi >= 10.0f ? 9 : static_cast<int>(fi);
+    const float makeupDb = kMakeupDb[ii] + (kMakeupDb[ii + 1] - kMakeupDb[ii]) * (fi - static_cast<float>(ii));
+    mix_ = clampv(mix, 0.0f, 1.0f) * std::pow(10.0f, makeupDb / 20.0f);
     const float scale = (0.5f + s) * sampleRate / 44100.0f;
     const float rt60 = 0.4f + s * s * 7.6f;
     for (int i = 0; i < kLines; ++i) {
@@ -375,8 +397,10 @@ void AutoPan::process(float* L, float* R, int n)
         phase_ += inc_ * static_cast<float>(m);
         if (phase_ >= 1.0f) phase_ -= std::floor(phase_);
         const float p = clampv(pan_ + depth_ * sinTurns(phase_), -1.0f, 1.0f);
-        const float tl = p <= 0.0f ? 1.0f : 1.0f - p;
-        const float tr = p >= 0.0f ? 1.0f : 1.0f + p;
+        // Linear pan law (black-box measured on a K-Station): the two sides always sum to the centre level, so a hard
+        // pan is +6 dB on its side.
+        const float tl = 1.0f - p;
+        const float tr = 1.0f + p;
         const float sl = (tl - gL_) / static_cast<float>(m), sr = (tr - gR_) / static_cast<float>(m);
         for (int k = 0; k < m; ++k, ++i) {
             gL_ += sl;

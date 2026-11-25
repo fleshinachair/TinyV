@@ -55,6 +55,10 @@ echo "== Move wrapper (plugin entry points, import protocol, metadata)"
 "${CC[@]}" "${FLAGS[@]}" -o "build/test_move$EXE" tests/test_move.cpp "${DSP[@]}" "${PRE[@]}" "${MOVE[@]}"
 "./build/test_move$EXE"
 
+echo "== user bank folder (a user file replaces a module bank of the same name)"
+"${CC[@]}" "${FLAGS[@]}" -o "build/test_userbanks$EXE" tests/test_userbanks.cpp "${DSP[@]}" "${PRE[@]}" "${MOVE[@]}"
+"./build/test_userbanks$EXE"
+
 echo "== headless renderer (tinyv_render: allocation-free render loop, timing)"
 "${CC[@]}" "${FLAGS[@]}" -o "build/tinyv_render$EXE" tools/tinyv_render.cpp "${DSP[@]}" "${PRE[@]}"
 "./build/tinyv_render$EXE" --factory 0 --chord C4,E4,G4 --hold 1 --tail 0.5 -o build/render_smoke.wav

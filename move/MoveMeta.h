@@ -15,7 +15,7 @@ constexpr const char* kVersion = "0.1.0";
 
 constexpr int kKnobs = 8;
 constexpr int kMainPages = 6;    // Main/Filter, Oscillators, Envelopes, LFOs, FX, Arp/Unison
-constexpr int kNumPages = 14;    // + detail pages so every patch parameter is reachable from the device
+constexpr int kNumPages = 15;    // + detail pages so every patch parameter is reachable from the device
 
 struct Page {
     const char* name;

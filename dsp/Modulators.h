@@ -8,8 +8,9 @@
 
 namespace tinyv {
 
-// Normalized 0..1 time knob -> seconds: 0.5 ms .. 10 s, exponential (fine resolution for snappy settings).
-inline float envTimeSeconds(float x) { return 0.0005f * std::pow(20000.0f, clampv(x, 0.0f, 1.0f)); }
+// Normalized 0..1 time knob -> seconds: 0.5 ms .. 45 s, exponential (fine resolution for snappy settings). The top
+// end covers the K-Station's longest settings (black-box measured: ~43 s decay/release T60, ~16 s attack at knob 127).
+inline float envTimeSeconds(float x) { return 0.0005f * std::pow(90000.0f, clampv(x, 0.0f, 1.0f)); }
 
 struct EnvCoefs {
     float attack = 0.01f;    // per-sample approach coefficient towards the overshoot target
@@ -102,6 +103,11 @@ private:
 };
 
 // LFO rate knob 0..1 -> Hz: 0.02 .. 40 Hz, exponential.
-inline float lfoRateHz(float x) { return 0.02f * std::pow(2000.0f, clampv(x, 0.0f, 1.0f)); }
+// LFO rate 0..1 -> 0.01 .. 130 Hz, exponential.
+inline float lfoRateHz(float x) { return 0.01f * std::pow(13000.0f, clampv(x, 0.0f, 1.0f)); }
+
+// Modulation depth law shared by the envelope / LFO -> pitch and cutoff amounts: signed cube, so small settings give
+// fine control and the top of the range reaches very wide sweeps (range in semitones is applied by the caller).
+inline float modDepthCurve(float x) { return x * x * x; }
 
 } // namespace tinyv

@@ -147,18 +147,20 @@ void TinyVEngine::updateDerived()
         o.wave = static_cast<int>(p[b + 0]);
         o.pitch = p[b + 1] * 12.0f + p[b + 2] + p[b + 3] * 0.01f;
         o.pw = p[b + 4];
-        o.pwmLfo = p[b + 5] * 0.45f;
-        o.pwmEnv = p[b + 6] * 0.45f;
-        o.lfoPitch = p[b + 7] * std::fabs(p[b + 7]) * 12.0f;   // signed square law: fine vibrato near zero
-        o.envPitch = p[b + 8] * std::fabs(p[b + 8]) * 36.0f;
+        o.pwmLfo = p[b + 5] * 0.5f;                       // +-0.5 duty at full LFO
+        o.pwmEnv = p[b + 6];                              // +-1 duty at full env (the pulse width wraps around)
+        o.lfoPitch = modDepthCurve(p[b + 7]) * 60.0f;     // peak semitones per unit LFO1
+        o.envPitch = modDepthCurve(p[b + 8]) * 120.0f;
         o.level = p[P_OSC1_LEVEL + k];
     }
     v.sync = p[P_SYNC] > 0.5f;
     v.fmAmount = p[P_FM_AMOUNT];
     v.fmEnv = p[P_FM_ENV];
-    v.noiseLevel = p[P_NOISE_LEVEL];
+    v.fmVel = p[P_FM_VEL];
+    v.envFm.compute(p[P_FM_ATTACK], p[P_FM_DECAY], 0.0f, p[P_FM_DECAY], sr_);   // attack, then decay to zero
+    v.noiseLevel = p[P_NOISE_LEVEL] * 0.94f;          // mixer balance black-box matched to a K-Station
     v.noiseType = static_cast<int>(p[P_NOISE_TYPE]);
-    v.ringLevel = p[P_RING_LEVEL];
+    v.ringLevel = p[P_RING_LEVEL] * 0.79f;
 
     const float d = p[P_DRIVE];
     v.driveOn = d > 0.001f;
@@ -170,8 +172,8 @@ void TinyVEngine::updateDerived()
     v.resonance = p[P_RESONANCE];
     v.keyTrack = p[P_KEY_TRACK];
     v.filterVelSemis = p[P_FILTER_VEL] * 36.0f;
-    v.filterEnvSemis = p[P_FILTER_ENV] * 72.0f;
-    v.filterLfoSemis = p[P_FILTER_LFO] * 48.0f;
+    v.filterEnvSemis = modDepthCurve(p[P_FILTER_ENV]) * 120.0f;
+    v.filterLfoSemis = modDepthCurve(p[P_FILTER_LFO]) * 60.0f;
 
     v.env1.compute(p[P_ENV1_ATTACK], p[P_ENV1_DECAY], p[P_ENV1_SUSTAIN], p[P_ENV1_RELEASE], sr_);
     v.env2.compute(p[P_ENV2_ATTACK], p[P_ENV2_DECAY], p[P_ENV2_SUSTAIN], p[P_ENV2_RELEASE], sr_);
@@ -185,7 +187,7 @@ void TinyVEngine::updateDerived()
         const float hz = sync > 0 ? bpm / 60.0f / kSyncDivBeats[sync - 1] : lfoRateHz(p[b + 1]);
         v.lfoInc[i] = hz * kCtrl / sr_;
         v.lfoKeysync[i] = p[b + 3] > 0.5f;
-        const float delaySec = p[b + 4] * p[b + 4] * 5.0f;
+        const float delaySec = p[b + 4] * p[b + 4] * 10.0f;
         v.lfoDelayInc[i] = delaySec < 0.001f ? 1.0f : kCtrl / (delaySec * sr_);
     }
 
@@ -195,8 +197,15 @@ void TinyVEngine::updateDerived()
     v.glideCoef = glideSec < 0.001f ? 1.0f : 1.0f - std::exp(-static_cast<float>(kCtrl) / (glideSec / 3.0f * sr_));
 
     v.driftCents = p[P_DRIFT] * 10.0f;
-    v.oscReset = p[P_OSC_RESET] > 0.5f;
-    v.voiceGain = 0.4f / std::sqrt(static_cast<float>(unisonCount()));
+    v.randDetuneSemis = p[P_RAND_DETUNE] * 0.14f;   // up to +-14 cents (K-Station random detune at 127)
+    // Reset options are named like the K-Station's (0 .. 336 "degrees"); black-box measured, they start the cycle
+    // 7 + 0.4676 x label degrees in (so the options span about half a cycle).
+    const int resetIdx = static_cast<int>(p[P_OSC_RESET] + 0.5f);
+    v.oscReset = resetIdx >= 1;
+    v.oscPhase = resetIdx >= 1 ? (7.0f + 0.4676f * 24.0f * static_cast<float>(resetIdx - 1)) / 360.0f : 0.0f;
+    // Per-voice gain by unison count (black-box measured on a K-Station: stacking voices gets 2-3.4 dB louder overall).
+    static constexpr float kUnisonGain[8] = { 1.0f, 0.911f, 0.829f, 0.737f, 0.644f, 0.562f, 0.502f, 0.455f };
+    v.voiceGain = 0.4f * kUnisonGain[clampv(unisonCount(), 1, 8) - 1];
 
     // FX
     dist_.set(p[P_DIST_AMOUNT], static_cast<int>(p[P_DIST_TYPE]), p[P_DIST_TONE], sr_);
@@ -204,7 +213,8 @@ void TinyVEngine::updateDerived()
     mod_.set(static_cast<int>(p[P_MOD_MODE]), p[P_MOD_RATE], p[P_MOD_DEPTH], p[P_MOD_FEEDBACK], p[P_MOD_MIX], sr_);
     const int dsync = static_cast<int>(p[P_DELAY_SYNC]);
     const float dsec = dsync > 0 ? kSyncDivBeats[dsync - 1] * 60.0f / bpm : 0.005f + p[P_DELAY_TIME] * p[P_DELAY_TIME] * 1.995f;
-    delay_.set(p[P_DELAY_MIX], dsec, p[P_DELAY_FEEDBACK], p[P_DELAY_PINGPONG] > 0.5f, p[P_DELAY_DAMP], sr_);
+    delay_.set(p[P_DELAY_MIX], dsec, p[P_DELAY_FEEDBACK], p[P_DELAY_PINGPONG] > 0.5f, p[P_DELAY_DAMP],
+               static_cast<int>(p[P_DELAY_RATIO] + 0.5f), p[P_DELAY_WIDTH], sr_);
     reverb_.set(p[P_REVERB_MIX], p[P_REVERB_SIZE], p[P_REVERB_DAMP], sr_);
     const int psync = static_cast<int>(p[P_AUTOPAN_SYNC]);
     const float phz = psync > 0 ? bpm / 60.0f / kSyncDivBeats[psync - 1] : 0.05f * std::pow(200.0f, p[P_AUTOPAN_RATE]);
@@ -338,7 +348,7 @@ void TinyVEngine::playOn(int note, float velocity)
             float det, pan;
             unisonSlot(i, u, det, pan);
             Voice& v = voices_[chosen[i]];
-            v.start(note, velocity, det, pan, from, vp_, freeLfoPhase_);
+            v.start(note, velocity, det, pan, from, vp_, freeLfoPhase_, i);
             v.age = ++ageCounter_;
         }
     } else {
@@ -362,7 +372,7 @@ void TinyVEngine::playOn(int note, float velocity)
             for (int i = 0; i < u; ++i) {
                 float det, pan;
                 unisonSlot(i, u, det, pan);
-                voices_[i].start(note, velocity, det, pan, from, vp_, freeLfoPhase_);
+                voices_[i].start(note, velocity, det, pan, from, vp_, freeLfoPhase_, i);
                 voices_[i].age = ++ageCounter_;
             }
             for (int i = u; i < MAX_VOICES; ++i)

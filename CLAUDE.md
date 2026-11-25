@@ -60,37 +60,42 @@ Ableton Move via Schwung, with the DSP kept portable for a future closed-source 
 - Keys are component-prefixed: `const comp = schwungRemote.component || "synth"; key = comp + ":cutoff"`.
   Values are strings in plain units; enums are 0-based option indices. Ranges/options: `getChainParams()`.
 - Live values pushed by the host every 500 ms (declared via `viz.extra_keys` on `volume`): `voices` (decimal bit mask
-  of the 8 voices), `preset_name` ("<n> <name>"), `import_status` (JSON `{"rev","ok","count","bank","message"}`),
+  of the 8 voices), `preset_name` ("<n> <name>"), `import_status` (JSON `{"rev","ok","count","message"}`),
   `bank_names` (JSON `{"bank":b,"names":[...]}`).
-- Program change: `setParam(comp+":preset", n)`; bank: `comp+":bank"` (0 Factory, 1 Imported).
+- Program change: `setParam(comp+":preset", n)`; bank: `comp+":bank"` (0 Factory, 1..8 user banks, in the order of
+  `bank_names.banks`). The host pushes `bank_names` as `{"bank":b,"banks":[{"name","count"},...],"names":[...]}`.
+- Bank and program commands (small values; each carries a nonce after `|` so repeats are never deduplicated):
+  `bank_new "<name>|<x>"` (creates and selects), `bank_rename "<b>|<name>"`, `bank_delete "<b>|<x>"`,
+  `program_delete "<n>|<x>"`, `program_rename "<n>|<name>"`, `program_copy "<n>|<dest bank>"` (n and the source bank are
+  the current selection; Factory programs may be copied). Answers arrive as `import_status` (`{"rev","ok","count","message"}`).
+  User-bank edits are memory only (no file I/O off the loader thread) until saved: the page reads a bank back with
+  `bank_export "<b>|<from>|<x>"` (16 programs per chunk, answer in `export_data`, a second extra-keys declaration on
+  bend_range), builds a `tinyv-bank` .json and POSTs it to the manager's `/files/upload` (X-CSRF-Token from the csrf_token
+  cookie) into `/data/UserData/schwung/tinyv_banks/`. `program_store "<b>|<name>"` / `program_update` save the current sound.
+  The module scans `banks/` then that folder at load (one bank per file; a later file with the same bank name replaces). The iframe sandbox has no `allow-modals`, so confirm()/prompt() do nothing:
+  destructive buttons arm on the first click instead.
 - File import (drag and drop .syx/.mid/.fxb/.fxp/.json): base64 the file, cut into chunks of <= 48 KB, send each as
-  `setParam(comp+":import", seq + "/" + total + "/" + fileName + "|" + b64chunk)` padded with trailing spaces to at
-  least 256 characters (values under 256 bytes take a different host path and can overtake larger ones), in order.
-  Watch `import_status.rev` for the result. Max file size 512 KB.
+  `setParam(comp+":import", seq + "/" + total + "/" + target + "/" + fileName + "|" + b64chunk)` (target 0 = a new bank named
+  after the file, k = append to user bank k) padded with trailing spaces to at least 256 characters (values under 256 bytes
+  take a different host path and can overtake larger ones), in order. Watch `import_status.rev` for the result.
+  Max file size 512 KB.
+- Layout: the manager sizes this iframe to the page height (schwung-remote-api.js reports it). Layout switches
+  (`#app.compact` / `.narrow`, set by `layoutMode()` with a dead band) must never be hard `@media` breakpoints whose two
+  layouts differ in height, or the host scrollbar and the width can chase each other and the page flickers. The manager
+  already provides a "Pop out" button in the slot header; the sandbox blocks `window.open`, so the page has none of its own.
 
 ## Calibration
-- Black-box sound-matching tooling is kept outside this repository. Do not add calibration scripts, manifests,
-  reference-engine notes or results to this repo, and keep its scripts free of hooks into that tooling.
-  `tools/tinyv_render` stays here; it is also a general test renderer.
+- Black-box sound-matching tooling is kept outside this repository (the user's private notes and auto-memory say
+  where). Do not add calibration scripts, manifests, reference-engine notes or results to this repo, and keep this
+  repo's scripts free of hooks into that tooling. `tools/tinyv_render` stays here; it is also a general test renderer.
+  `presets/KStationMaps.h` (importer knob maps) is generated data from that tooling: regenerate, don't hand-edit.
 - Engine constants changed as a result of calibration are ordinary DSP changes: make them here, rerun test.sh.
 
-## Remaining work (phase 4)
-1. `move/ui/index.html`: single-file responsive remote UI. Direction from the user: follow the V-Station plug-in's
-   functional LAYOUT, restyled as polished brushed metal, modern and slick. Do NOT copy Novation/V-Station logos,
-   wordmarks, the large "V" graphic or exact panel art (clean-room rule; open-source catalog). Layout to follow:
-   - Top panel, left: three oscillator rows (Osc 1/2/3): octave LED selector (-1/0/+1/+2 -> TinyV oct -2..+2),
-     semi, detune knobs, wave LED selector, PWM knob with source LEDs (pos/LFO2/env), mod-env and LFO1 depth knobs.
-   - Centre column "Mixer": Osc 1, Ring 1x2, Osc 2, Noise, Osc 3 level knobs (solo buttons optional).
-   - Right: Filter (12/24 dB LEDs, LP/BP/HP, freq, res, drive, keytrack, mod env, LFO2), Mod Env ADSR knobs,
-     Amp Env ADSR as vertical sliders, LFO 1 and LFO 2 (wave LEDs, speed, delay, sync).
-   - Bottom dark bar: program up/down buttons, backlit LCD (program number + name, last touched param + value,
-     8 voice LEDs), volume knob, Arpeggiator (pattern, octaves, on/off), Portamento (time, on/off), Effects
-     selector list (distortion/eq/chorus-phaser/delay/reverb/pan with LEDs) whose context knobs change per effect,
-     voices meter, MIDI LED; page tabs Main / Extra (unison, voice mode, drift, bend, velocity, wheel routes).
-   - Drag-and-drop loader on the LCD/toolbar using the import protocol above; local mock outside Schwung.
-2. `move/ui.js`: on-device OLED UI for standalone loads (chain slots render from ui_hierarchy). Host globals as in
-   TinyPro5 src/ui.js (clear_screen, print, fill_rect, host_module_get_param/set_param, init/tick/onMidiMessageInternal).
-3. `tests/test_ui.js` (node smoke test), `README.md` polish, then `scripts/build.sh` -> TinyV.tar.gz.
+## UI work (done)
+`move/ui/index.html` (remote UI), `move/ui.js` (OLED UI) and `tests/test_ui.js` exist. The remote UI follows the V-Station
+plug-in's functional layout in polished brushed metal; keep Novation/V-Station logos, wordmarks, the large "V" graphic and
+exact panel art out (clean-room rule; open-source catalog). The parameter and page tables inside both files are generated:
+run `node tools/ui_meta.js` after a parameter change (test_ui.js fails when they are stale).
 
 ## Device (Move)
 - `ssh ableton@move.local`. Module dir: `/data/UserData/schwung/modules/sound_generators/tinyv/`.

@@ -9,6 +9,7 @@
 
 #include "../dsp/TinyVEngine.h"
 #include "../presets/FactoryPresets.h"
+#include "../presets/KStationMaps.h"
 #include "../presets/PatchJson.h"
 #include "../presets/VStationImporter.h"
 
@@ -36,16 +37,35 @@ void makeBlock(uint8_t b[128], uint8_t seed)
     b[37] = 127; b[38] = 64; b[39] = 0; b[40] = 10; b[41] = 30;      // mixer
     b[43] = 20; b[44] = 100; b[46] = static_cast<uint8_t>(seed);     // drive, resonance, cutoff
     b[47] = 127;                                              // key tracking
-    b[52] = 64 + 32;                                          // filter env depth +0.5
+    b[52] = 64 + 32;                                          // filter env depth +32 (measured map)
     b[62] = 0; b[63] = 70; b[64] = 127; b[65] = 50;           // amp ADSR
     b[78] = static_cast<uint8_t>((3 << 2) | (2 << 4));        // LFO1 S/H, LFO2 square
     b[79] = static_cast<uint8_t>(1 << 1);                     // LFO1 keysync
     b[80] = 1;                                                // amp env multi, mod env single
     b[87] = 4;                                                // arp pattern "order" -> Played
     b[88] = static_cast<uint8_t>(2 | (1 << 2));               // 3 octaves, arp on
-    b[100] = 127; b[103] = 0; b[104] = 64; b[105] = 100;      // delay
+    b[100] = 127; b[103] = 0; b[104] = 64; b[105] = 100;      // delay (105: stereo width)
     b[107] = 0; b[110] = 80; b[121] = 1 << 3;                 // chorus send with phaser bit
     b[117] = 64 - 32;                                         // pan left 0.5
+}
+
+void checkKnobMaps()
+{
+    const float* maps[] = { kKsCutoff24, kKsCutoff12, kKsResonance, kKsDrive, kKsAttack, kKsDecay, kKsRelease, kKsUniDetune,
+                            kKsLfoRate, kKsLfoDelay, kKsGlide };
+    for (const float* m : maps)
+        for (int v = 0; v < 128; ++v) {
+            CHECK(m[v] >= 0.0f && m[v] <= 1.0f);
+            if (v > 0) CHECK(m[v] >= m[v - 1]);
+        }
+    CHECK(kKsDrive[0] == 0.0f && kKsUniDetune[0] == 0.0f && kKsCutoff24[127] == 1.0f && kKsCutoff12[127] == 1.0f);
+    // signed depth maps: odd-symmetric around knob 64, monotone, -1..1
+    const float* signedMaps[] = { kKsDepthPitch, kKsDepthFilter };
+    for (const float* m : signedMaps) {
+        CHECK(m[64] == 0.0f && m[127] == 1.0f && m[0] == -1.0f);
+        for (int v = 1; v < 128; ++v) CHECK(m[v] >= m[v - 1]);
+        for (int d = 1; d < 64; ++d) CHECK(std::fabs(m[64 + d] + m[64 - d]) < 1e-4f);
+    }
 }
 
 void checkMapped(const TinyVPatch& p, uint8_t seed)
@@ -53,7 +73,7 @@ void checkMapped(const TinyVPatch& p, uint8_t seed)
     CHECK(p.get(P_UNISON) == 4.0f);
     CHECK(p.get(P_VOICE_MODE) == VM_POLY);
     CHECK(p.get(P_FILTER_SLOPE) == 1.0f);
-    CHECK(std::fabs(p.get(P_UNI_DETUNE) - 90.0f / 127.0f) < 1e-4f);
+    CHECK(std::fabs(p.get(P_UNI_DETUNE) - kKsUniDetune[90]) < 1e-4f);
     CHECK(p.get(P_OSC1_WAVE) == OW_SAW && p.get(P_OSC2_WAVE) == OW_PULSE && p.get(P_OSC3_WAVE) == OW_TRI);
     CHECK(p.get(P_GLIDE_MODE) == 1.0f);
     CHECK(p.get(P_OSC1_OCT) == 0.0f && p.get(P_OSC2_OCT) == 1.0f && p.get(P_OSC3_OCT) == -1.0f);
@@ -61,17 +81,19 @@ void checkMapped(const TinyVPatch& p, uint8_t seed)
     CHECK(p.get(P_OSC1_SEMI) == 7.0f);
     CHECK(p.get(P_OSC1_CENTS) == -12.0f);
     CHECK(p.get(P_OSC2_CENTS) == 25.0f);
-    CHECK(p.get(P_OSC2_PW) > 0.7f && p.get(P_OSC2_PW) < 0.75f);
+    CHECK(std::fabs(p.get(P_OSC2_PW) - 96.0f / 128.0f) < 1e-4f);      // duty = knob / 128
     CHECK(p.get(P_OSC1_LEVEL) == 1.0f && p.get(P_OSC3_LEVEL) == 0.0f);
-    CHECK(std::fabs(p.get(P_RESONANCE) - 100.0f / 127.0f) < 1e-4f);
-    CHECKF(std::fabs(p.get(P_CUTOFF) - seed / 127.0f) < 1e-4f, "cutoff %f", (double)p.get(P_CUTOFF));
-    CHECK(std::fabs(p.get(P_FILTER_ENV) - 0.5f) < 1e-4f);
+    CHECK(std::fabs(p.get(P_RESONANCE) - kKsResonance[100]) < 1e-4f);
+    CHECKF(std::fabs(p.get(P_CUTOFF) - kKsCutoff24[seed]) < 1e-4f, "cutoff %f", (double)p.get(P_CUTOFF));
+    CHECK(std::fabs(p.get(P_FILTER_ENV) - kKsDepthFilter[96]) < 1e-4f);
+    CHECK(p.get(P_FILTER_VEL) == 0.0f);
     CHECK(p.get(P_ENV1_SUSTAIN) == 1.0f);
+    CHECK(p.get(P_ENV1_ATTACK) == kKsAttack[0] && p.get(P_ENV1_DECAY) == kKsDecay[70] && p.get(P_ENV1_RELEASE) == kKsRelease[50]);
     CHECK(p.get(P_LFO1_WAVE) == LW_SH && p.get(P_LFO2_WAVE) == LW_SQUARE);
     CHECK(p.get(P_LFO1_KEYSYNC) == 1.0f && p.get(P_LFO2_KEYSYNC) == 0.0f);
     CHECK(p.get(P_ENV1_TRIGGER) == 1.0f && p.get(P_ENV2_TRIGGER) == 0.0f);
     CHECK(p.get(P_ARP_MODE) == AM_PLAYED && p.get(P_ARP_OCTAVES) == 3.0f && p.get(P_ARP_ON) == 1.0f);
-    CHECK(p.get(P_DELAY_PINGPONG) == 1.0f && p.get(P_DELAY_SYNC) == 0.0f);
+    CHECK(p.get(P_DELAY_PINGPONG) == 0.0f && std::fabs(p.get(P_DELAY_WIDTH) - 100.0f / 127.0f) < 1e-4f && p.get(P_DELAY_SYNC) == 0.0f);
     CHECK(p.get(P_MOD_MODE) == MM_PHASER);
     CHECK(std::fabs(p.get(P_PAN) + 0.5f) < 1e-4f);
 }
@@ -159,7 +181,7 @@ void testSysEx()
     r = VStationImporter::importAny(g_buf, len, g_patches, 64, "My Bank");
     CHECKF(r.count == 5, "bank import count %d", r.count);
     CHECK(r.skipped == 1);
-    for (int k = 0; k < 5 && k < r.count; ++k) CHECK(std::fabs(g_patches[k].get(P_CUTOFF) - (20 + k) / 127.0f) < 1e-4f);
+    for (int k = 0; k < 5 && k < r.count; ++k) CHECK(std::fabs(g_patches[k].get(P_CUTOFF) - kKsCutoff24[20 + k]) < 1e-4f);
     CHECKF(std::strcmp(g_patches[4].name, "My Bank 1-04") == 0, "bank name '%s'", g_patches[4].name);
 
     // maxOut limit
@@ -215,8 +237,8 @@ void testMidiFile()
     const ImportResult r = VStationImporter::importAny(g_buf, w, g_patches, 64, "song");
     CHECKF(r.count == 2, "midi count %d", r.count);
     if (r.count == 2) {
-        CHECK(std::fabs(g_patches[0].get(P_CUTOFF) - 50 / 127.0f) < 1e-4f);
-        CHECK(std::fabs(g_patches[1].get(P_CUTOFF) - 51 / 127.0f) < 1e-4f);
+        CHECK(std::fabs(g_patches[0].get(P_CUTOFF) - kKsCutoff24[50]) < 1e-4f);
+        CHECK(std::fabs(g_patches[1].get(P_CUTOFF) - kKsCutoff24[51]) < 1e-4f);
         CHECKF(std::strcmp(g_patches[1].name, "song 3-02") == 0, "midi name '%s'", g_patches[1].name);
     }
 }
@@ -426,6 +448,7 @@ void testFactoryAudit()
 int main()
 {
     std::printf("TinyV preset tests\n");
+    checkKnobMaps();
     testSysEx();
     testMidiFile();
     testFxp();

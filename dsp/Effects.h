@@ -79,7 +79,8 @@ private:
 class StereoDelay {
 public:
     static constexpr int kBuf = 131072;   // power of two: 2.97 s at 44.1 kHz
-    void set(float mix, float seconds, float feedback, bool pingPong, float damp, float sampleRate);
+    // ratio: index into the left : right time ratios (see kDelayRatios); width 1 = lines to their own sides.
+    void set(float mix, float seconds, float feedback, bool pingPong, float damp, int ratio, float width, float sampleRate);
     void process(float* L, float* R, int n);
     void reset();
     int debugCountDenormals() const;
@@ -87,7 +88,9 @@ public:
 private:
     float buf_[2][kBuf] = {};
     int w_ = 0;
-    float mix_ = 0.0f, target_ = 4410.0f, cur_ = 4410.0f, smooth_ = 0.001f;
+    float mix_ = 0.0f, target_[2] = { 4410.0f, 4410.0f }, cur_[2] = { 4410.0f, 4410.0f }, smooth_ = 0.001f;
+    float cross_ = 0.0f;      // 1 - width
+    bool rightOff_ = false;
     float feedback_ = 0.0f, dampCoef_ = 1.0f;
     float lp_[2] = { 0, 0 };
     bool pingPong_ = false;

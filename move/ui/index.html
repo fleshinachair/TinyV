@@ -93,11 +93,12 @@ body.mock .mockflag { display: inline-block; }
 .fader { width: 34px; }
 .col > .panel { flex: 1 1 auto; }
 .extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-@media (max-width: 1040px) {
-  .stage { grid-template-columns: minmax(0, 1fr); }
-  .mixer .items { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-}
-@media (max-width: 560px) { .cols2 { grid-template-columns: 1fr; } #app { padding: 8px 10px 12px; } }
+/* Layout modes. Set by layoutMode() with a dead band, NOT by @media: the manager sizes this frame to the page height, so a
+   hard breakpoint whose two layouts differ in height can flip back and forth as the host scrollbar comes and goes. */
+#app.compact .stage { grid-template-columns: minmax(0, 1fr); }
+#app.compact .mixer .items { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+#app.narrow .cols2 { grid-template-columns: 1fr; }
+#app.narrow { padding: 8px 10px 12px; }
 
 /* ---------- controls ---------- */
 .ctl { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 54px; }
@@ -165,12 +166,12 @@ select {
   margin-top: 14px; border-radius: 14px; padding: 14px 16px; color: var(--bar-ink);
   background: var(--grain), linear-gradient(180deg, var(--bar-1), var(--bar-2));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 24px -8px rgba(0,0,0,.8), 0 0 0 1px #050607;
-  display: grid; grid-template-columns: minmax(250px, 1.1fr) auto auto minmax(300px, 1.7fr); gap: 14px 22px; align-items: start;
+  display: grid; grid-template-columns: minmax(330px, 1.7fr) auto auto minmax(300px, 1.4fr); gap: 14px 22px; align-items: start;
 }
 .bar h2 { margin: 0 0 8px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--bar-ink-2); font-weight: 700; }
 .bar .items { justify-content: flex-start; }
-@media (max-width: 1040px) { .bar { grid-template-columns: 1fr 1fr; } .bar .fxsec { grid-column: 1 / -1; } }
-@media (max-width: 560px) { .bar { grid-template-columns: 1fr; } }
+#app.compact .bar { grid-template-columns: 1fr 1fr; } #app.compact .bar .fxsec { grid-column: 1 / -1; }
+#app.narrow .bar { grid-template-columns: 1fr; }
 
 .lcdwrap { display: flex; gap: 8px; align-items: stretch; }
 .lcdbtn { width: 34px; font-size: 16px; padding: 0; letter-spacing: 0; }
@@ -194,13 +195,21 @@ select {
   font: 12.5px/1 ui-monospace, Consolas, monospace; text-align: left;
 }
 .proglist[hidden] { display: none; }
-.proglist .banks { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid rgba(127,243,223,.15); position: sticky; top: 0; background: #0a1f23; }
+.proglist .banks { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid rgba(127,243,223,.15); position: sticky; top: 0; background: #0a1f23; }
 .proglist button.item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--lcd-fg); padding: 7px 12px; cursor: pointer; font: inherit; }
 .proglist button.item:hover { background: rgba(127,243,223,.1); }
 .proglist button.item.cur { background: rgba(127,243,223,.2); }
 .lcdhost { position: relative; flex: 1; min-width: 0; display: flex; }
-.progtools { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+.progtools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .progtools .hint { font-size: 10.5px; color: var(--bar-ink-2); }
+.progtools[hidden] { display: none; }
+.btn.sm { padding: 5px 8px; font-size: 10px; letter-spacing: .08em; }
+.progtools .tl { font-size: 9.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--bar-ink-2); min-width: 52px; }
+.progtools .selwrap select { max-width: 120px; }
+.progtools .hint { line-height: 1.35; }
+.btn:disabled { opacity: .38; cursor: default; pointer-events: none; }
+.btn.danger.armed { color: #2b0707; background: linear-gradient(180deg, #ff9d8f, #e0523f); border-color: #3a0c06; box-shadow: 0 0 10px rgba(255,110,90,.55), inset 0 1px 0 rgba(255,255,255,.5); }
+input.rename { flex: 1 1 130px; min-width: 0; max-width: 220px; -webkit-user-select: text; user-select: text; padding: 5px 8px; border-radius: 6px; border: 1px solid #07090b; background: #0a1f23; color: var(--lcd-fg); font: 12.5px/1 ui-monospace, Consolas, monospace; }
 
 .fxsec .fxwrap { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 14px; }
 .fxlist { display: flex; flex-direction: column; gap: 4px; }
@@ -209,7 +218,7 @@ select {
 .fxlist .led .pwr { display: none; }
 .fxpanel[hidden] { display: none; }
 .fxpanel .items { justify-content: flex-start; }
-@media (max-width: 560px) { .fxsec .fxwrap { grid-template-columns: 1fr; } .fxlist { flex-direction: row; flex-wrap: wrap; } }
+#app.narrow .fxsec .fxwrap { grid-template-columns: 1fr; } #app.narrow .fxlist { flex-direction: row; flex-wrap: wrap; }
 
 /* ---------- drop overlay ---------- */
 #drop { position: fixed; inset: 8px; z-index: 50; display: none; align-items: center; justify-content: center; border: 2px dashed var(--acc); border-radius: 18px; background: rgba(8,20,24,.82); color: #aef3ff; font-size: 18px; letter-spacing: .1em; text-align: center; pointer-events: none; }
@@ -250,10 +259,38 @@ body.dragging #drop { display: flex; }
         <div class="leds" id="banksel" role="radiogroup" aria-label="Bank"></div>
       </div>
       <div class="progtools">
-        <button class="btn" id="loadbtn">Load patch file</button>
-        <input type="file" id="file" accept=".syx,.mid,.midi,.fxb,.fxp,.json" hidden>
-        <span class="hint">or drop .syx .mid .fxb .fxp .json anywhere</span>
+        <span class="tl">Banks</span>
+        <button class="btn sm" id="bnew" title="Create an empty bank">New</button>
+        <button class="btn sm" id="bren" title="Rename the selected bank">Rename</button>
+        <button class="btn sm danger" id="bdel" title="Delete the selected bank and its programs">Delete</button>
+        <button class="btn sm" id="bsave" title="Save the selected bank on the Move so it is still there after a reload">Save to Move</button>
+        <button class="btn sm" id="bdl" title="Download the selected bank as a .json file (use the Pop out button above if nothing happens)">Download</button>
       </div>
+      <div class="progtools">
+        <span class="tl">Program</span>
+        <button class="btn sm" id="pren" title="Rename the selected program">Rename</button>
+        <button class="btn sm danger" id="pdel" title="Remove the selected program from its bank">Delete</button>
+        <span class="selwrap"><select id="copyto" aria-label="Copy the selected program to a bank"></select></span>
+      </div>
+      <div class="progtools">
+        <span class="tl">Sound</span>
+        <span class="selwrap"><select id="storeto" aria-label="Save the sound you are editing as a new program in a bank"></select></span>
+        <button class="btn sm danger" id="pupd" title="Overwrite the selected program with the sound you are editing">Overwrite</button>
+      </div>
+      <div class="progtools">
+        <span class="tl">Import</span>
+        <button class="btn sm" id="loadbtn" title="Choose a patch or bank file">Choose file&hellip;</button>
+        <input type="file" id="file" accept=".syx,.mid,.midi,.fxb,.fxp,.json" hidden>
+        <span class="hint">into</span>
+        <span class="selwrap"><select id="impto" aria-label="Bank to import into"></select></span>
+      </div>
+      <div class="progtools" id="renrow" hidden>
+        <span class="tl" id="rentl">Name</span>
+        <input class="rename" id="rename" maxlength="32" spellcheck="false" autocomplete="off" aria-label="Name">
+        <button class="btn sm" id="renok">OK</button>
+        <button class="btn sm" id="rencancel">Cancel</button>
+      </div>
+      <div class="progtools"><span class="hint">Drop a .syx .mid .fxb .fxp or .json file anywhere to import it. Save sound stores what you hear in a bank. Bank edits stay in memory until you press Save to Move, which keeps the bank on the device (folder tinyv_banks) and reloads it with the module; Download needs the Pop out window.</span></div>
     </section>
     <section id="barvol"><h2>Volume</h2><div class="items" id="volume"></div></section>
     <section id="bararp"><h2>Arpeggiator</h2><div class="items" id="arp"></div></section>
@@ -279,8 +316,9 @@ const META_ROWS = [
   ["glide_mode","e",0,1,0,["Exp","Linear"],""],
   ["glide_auto","e",0,1,0,["Off","On"],""],
   ["drift","f",0,1,0.15,null,""],
+  ["rand_detune","f",0,1,0,null,""],
   ["bend_range","i",0,12,2,null,""],
-  ["osc_reset","e",0,1,0,["Off","On"],""],
+  ["osc_reset","e",0,15,0,["Off","0deg","24deg","48deg","72deg","96deg","120deg","144deg","168deg","192deg","216deg","240deg","264deg","288deg","312deg","336deg"],""],
   ["wheel_vib","f",0,1,0.3,null,""],
   ["wheel_cutoff","f",-1,1,0,null,""],
   ["osc1_wave","e",0,3,2,["Sine","Tri","Saw","Pulse"],""],
@@ -313,6 +351,9 @@ const META_ROWS = [
   ["sync","e",0,1,0,["Off","On"],""],
   ["fm_amount","f",0,1,0,null,""],
   ["fm_env","f",-1,1,0,null,""],
+  ["fm_attack","f",0,1,0,null,""],
+  ["fm_decay","f",0,1,0.5,null,""],
+  ["fm_vel","f",-1,1,0,null,""],
   ["osc1_level","f",0,1,0.8,null,""],
   ["osc2_level","f",0,1,0,null,""],
   ["osc3_level","f",0,1,0,null,""],
@@ -326,27 +367,27 @@ const META_ROWS = [
   ["resonance","f",0,1,0.15,null,""],
   ["key_track","f",0,1,0.5,null,""],
   ["filter_vel","f",0,1,0.3,null,""],
-  ["filter_env","f",-1,1,0.3,null,""],
+  ["filter_env","f",-1,1,0.5646,null,""],
   ["filter_lfo","f",-1,1,0,null,""],
-  ["env1_attack","f",0,1,0.02,null,""],
-  ["env1_decay","f",0,1,0.5,null,""],
+  ["env1_attack","f",0,1,0.0174,null,""],
+  ["env1_decay","f",0,1,0.4341,null,""],
   ["env1_sustain","f",0,1,0.8,null,""],
-  ["env1_release","f",0,1,0.35,null,""],
-  ["env1_vel","f",0,1,0.5,null,""],
+  ["env1_release","f",0,1,0.3039,null,""],
+  ["env1_vel","f",-1,1,0.5,null,""],
   ["env1_trigger","e",0,1,1,["Single","Multi"],""],
-  ["env2_attack","f",0,1,0.02,null,""],
-  ["env2_decay","f",0,1,0.45,null,""],
+  ["env2_attack","f",0,1,0.0174,null,""],
+  ["env2_decay","f",0,1,0.3907,null,""],
   ["env2_sustain","f",0,1,0.3,null,""],
-  ["env2_release","f",0,1,0.35,null,""],
-  ["env2_vel","f",0,1,0,null,""],
+  ["env2_release","f",0,1,0.3039,null,""],
+  ["env2_vel","f",-1,1,0,null,""],
   ["env2_trigger","e",0,1,1,["Single","Multi"],""],
   ["lfo1_wave","e",0,4,1,["Sine","Tri","Saw","Square","S&H"],""],
-  ["lfo1_rate","f",0,1,0.45,null,""],
+  ["lfo1_rate","f",0,1,0.4343,null,""],
   ["lfo1_sync","e",0,17,0,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
   ["lfo1_keysync","e",0,1,0,["Off","On"],""],
   ["lfo1_delay","f",0,1,0,null,""],
   ["lfo2_wave","e",0,4,1,["Sine","Tri","Saw","Square","S&H"],""],
-  ["lfo2_rate","f",0,1,0.35,null,""],
+  ["lfo2_rate","f",0,1,0.354,null,""],
   ["lfo2_sync","e",0,17,0,["Off","1/32T","1/32","1/16T","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","1/2","1/2D","1 bar","2 bars","4 bars"],""],
   ["lfo2_keysync","e",0,1,0,["Off","On"],""],
   ["lfo2_delay","f",0,1,0,null,""],
@@ -361,7 +402,7 @@ const META_ROWS = [
   ["eq_low","f",-12,12,0,null,"dB"],
   ["eq_high","f",-12,12,0,null,"dB"],
   ["mod_mode","e",0,2,0,["Off","Chorus","Phaser"],""],
-  ["mod_rate","f",0,1,0.3,null,""],
+  ["mod_rate","f",0,1,0.2279,null,""],
   ["mod_depth","f",0,1,0.5,null,""],
   ["mod_feedback","f",0,1,0.2,null,""],
   ["mod_mix","f",0,1,0.5,null,""],
@@ -371,6 +412,8 @@ const META_ROWS = [
   ["delay_feedback","f",0,1,0.35,null,""],
   ["delay_pingpong","e",0,1,1,["Off","On"],""],
   ["delay_damp","f",0,1,0.4,null,""],
+  ["delay_ratio","e",0,11,0,["1/1","4/3","3/4","3/2","2/3","2/1","1/2","3/1","1/3","4/1","1/4","1/Off"],""],
+  ["delay_width","f",0,1,1,null,""],
   ["reverb_mix","f",0,1,0,null,""],
   ["reverb_size","f",0,1,0.6,null,""],
   ["reverb_damp","f",0,1,0.4,null,""],
@@ -406,7 +449,8 @@ const UI = {
   mixer: { id: "mixer", short: "Mix", title: "Mixer", items: [
     K("osc1_level", "Osc 1"), K("ring_level", "Ring 1x2"), K("osc2_level", "Osc 2"), K("noise_level", "Noise"), K("osc3_level", "Osc 3"),
     L("noise_type", "Noise type"),
-    group("Cross-mod", [T("sync", "Sync 1>2"), K("fm_amount", "FM 2>3", { sm: 1 }), K("fm_env", "FM Env2", { sm: 1 })]) ] },
+    group("Cross-mod", [T("sync", "Sync 1>2"), K("fm_amount", "FM 2>3", { sm: 1 }), K("fm_env", "FM Env", { sm: 1 }),
+      K("fm_attack", "FM Atk", { sm: 1 }), K("fm_decay", "FM Dec", { sm: 1 })]) ] },
   filter: { id: "filter", short: "Flt", title: "Filter", items: [
     L("filter_slope", "Slope"), L("filter_type", "Type"),
     K("cutoff", "Freq", { lg: 1 }), K("resonance", "Reso"), K("drive", "Drive"),
@@ -418,12 +462,13 @@ const UI = {
   lfo: [lfoPanel(1), lfoPanel(2)],
   extra: [
     { id: "voice", short: "Voice", title: "Voice", items: [
-      L("voice_mode", "Mode"), K("unison", "Unison"), K("uni_detune", "Uni detune"), K("uni_spread", "Uni spread"), K("drift", "Drift") ] },
+      L("voice_mode", "Mode"), K("unison", "Unison"), K("uni_detune", "Uni detune"), K("uni_spread", "Uni spread"), K("drift", "Drift"),
+      K("rand_detune", "Rnd detune") ] },
     { id: "pitch", short: "Pitch", title: "Pitch & glide", items: [
-      K("bend_range", "Bend range"), L("glide_mode", "Glide"), T("glide_auto", "Auto glide"), T("osc_reset", "Osc reset") ] },
+      K("bend_range", "Bend range"), L("glide_mode", "Glide"), T("glide_auto", "Auto glide"), S("osc_reset", "Osc reset") ] },
     { id: "wheel", short: "Wheel", title: "Mod wheel", items: [K("wheel_vib", "Vibrato"), K("wheel_cutoff", "Cutoff")] },
     { id: "vel", short: "Vel", title: "Velocity & triggers", items: [
-      K("filter_vel", "Filter vel"), K("env1_vel", "Amp vel"), K("env2_vel", "Mod vel"),
+      K("filter_vel", "Filter vel"), K("env1_vel", "Amp vel"), K("env2_vel", "Mod vel"), K("fm_vel", "FM vel"),
       L("env1_trigger", "Amp env"), L("env2_trigger", "Mod env") ] } ],
   volume: { id: "vol", short: "Vol", title: "Volume", items: [K("volume", "Volume", { lg: 1 })] },
   arp: { id: "arp", short: "Arp", title: "Arpeggiator", items: [
@@ -438,7 +483,7 @@ const UI = {
       L("mod_mode", "Mode"), K("mod_rate", "Rate"), K("mod_depth", "Depth"), K("mod_feedback", "Feedback"), K("mod_mix", "Mix") ] },
     { id: "delay", short: "Delay", title: "Delay", on: (v) => v.delay_mix > 0, items: [
       K("delay_mix", "Mix"), K("delay_time", "Time"), S("delay_sync", "Sync"), K("delay_feedback", "Feedback"),
-      T("delay_pingpong", "Ping-pong"), K("delay_damp", "Damping") ] },
+      T("delay_pingpong", "Ping-pong"), K("delay_damp", "Damping"), S("delay_ratio", "L/R ratio"), K("delay_width", "Width") ] },
     { id: "reverb", short: "Rev", title: "Reverb", on: (v) => v.reverb_mix > 0, items: [K("reverb_mix", "Mix"), K("reverb_size", "Size"), K("reverb_damp", "Damping")] },
     { id: "pan", short: "Pan", title: "Pan / auto-pan", on: (v) => v.pan !== 0 || v.autopan_depth > 0, items: [
       K("pan", "Pan"), K("autopan_depth", "Depth"), K("autopan_rate", "Rate"), S("autopan_sync", "Sync") ] } ],
@@ -467,21 +512,22 @@ function parseProgram(s) {
 function voiceBits(s) { const n = parseInt(s, 10) || 0; return Array.from({ length: 8 }, (_, i) => ((n >> i) & 1) === 1); }
 
 // Import protocol (see move/schwung_plugin.cpp): base64, chunks of <= 48000 characters, each value
-// "<seq>/<total>/<file name>|<chunk>" padded with spaces to >= 256 characters so every chunk takes the same host path.
+// "<seq>/<total>/<target bank>/<file name>|<chunk>" (target 0 = a new bank, k = add to user bank k), padded with spaces to
+// >= 256 characters so every chunk takes the same host path.
 const IMPORT_MAX = 512 * 1024, IMPORT_CHUNK = 48000, IMPORT_MIN_LEN = 256;
 function toBase64(bytes) {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function importValues(name, bytes) {
+function importValues(name, bytes, target) {
   if (!bytes.length) throw new Error("The file is empty");
   if (bytes.length > IMPORT_MAX) throw new Error("File too large (max 512 KB)");
   const b64 = toBase64(bytes), total = Math.ceil(b64.length / IMPORT_CHUNK);
   const safe = String(name).replace(/[^\x20-\x7e]/g, "_").replace(/[\/\\|]/g, "_").slice(0, 40) || "file";
-  const out = [];
+  const bank = Math.max(0, Math.floor(Number(target)) || 0), out = [];
   for (let i = 0; i < total; i++) {
-    const v = i + "/" + total + "/" + safe + "|" + b64.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK);
+    const v = i + "/" + total + "/" + bank + "/" + safe + "|" + b64.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK);
     out.push(v.length < IMPORT_MIN_LEN ? v + " ".repeat(IMPORT_MIN_LEN - v.length) : v);
   }
   return out;
@@ -493,14 +539,20 @@ function importValues(name, bytes) {
 // ======================================================================================================================
 function makeMock() {
   const subs = [], comp = "synth", store = {};
-  const names = Array.from({ length: 32 }, (_, i) => "Mock program " + (i + 1));
+  const banks = [{ name: "Factory", names: Array.from({ length: 32 }, (_, i) => "Mock program " + (i + 1)) }];
+  let bank = 0, preset = 0, rev = 0, got = 0, xrev = 0;
   for (const k in META) store[comp + ":" + k] = String(META[k].def);
   const put = (k, v) => { store[comp + ":" + k] = String(v); };
   const emit = (keys) => { const o = {}; for (const k of keys) o[comp + ":" + k] = store[comp + ":" + k]; subs.forEach((cb) => cb(o)); };
-  const program = (i) => { put("preset", i); put("preset_name", (i + 1) + " " + names[i]); };
-  program(0); put("bank", 0); put("voices", 0); put("bank_names", JSON.stringify({ bank: 0, names }));
-  put("import_status", JSON.stringify({ rev: 0, ok: true, count: 0, bank: 0, message: "" }));
-  let rev = 0, got = 0;
+  const names = () => banks[bank].names;
+  const status = (ok, count, message) => put("import_status", JSON.stringify({ rev: ++rev, ok, count, message }));
+  const announce = () => {
+    put("bank", bank); put("preset", preset); put("preset_name", (preset + 1) + " " + (names()[preset] || ""));
+    put("bank_names", JSON.stringify({ bank, banks: banks.map((b) => ({ name: b.name, count: b.names.length })), names: names() }));
+    emit(["bank", "preset", "preset_name", "bank_names", "import_status"]);
+  };
+  const clean = (t) => String(t).replace(/\|.*$/, "").trim().slice(0, 32) || "Bank";
+  put("voices", 0); status(true, 0, ""); announce();
   setInterval(() => { put("voices", Math.random() < .5 ? 0 : (Math.random() * 255) | 0); emit(["voices"]); }, 800);
   return {
     mock: true, component: comp,
@@ -509,17 +561,65 @@ function makeMock() {
     getChainParams() { return Promise.resolve(null); },
     getHierarchy() { return Promise.resolve(null); },
     setParam(k, v) {
-      const key = k.slice(comp.length + 1);
-      if (key === "preset") { program(Math.max(0, Math.min(names.length - 1, parseInt(v, 10) || 0))); emit(["preset", "preset_name"]); return; }
-      if (key === "bank") { put("bank", parseInt(v, 10) ? 1 : 0); emit(["bank"]); return; }
+      const key = k.slice(comp.length + 1), n = parseInt(v, 10);
+      if (key === "preset") { if (names().length) { preset = Math.max(0, Math.min(names().length - 1, n || 0)); announce(); } return; }
+      if (key === "bank") { bank = n >= 0 && n < banks.length ? n : 0; preset = 0; announce(); return; }
       if (key === "import") {
-        const m = /^(\d+)\/(\d+)\//.exec(v); if (!m) return;
+        const m = /^(\d+)\/(\d+)\/(\d+)\/([^|]*)\|/.exec(v); if (!m) return;
         got += String(v).length;
         if (+m[1] === +m[2] - 1) {
-          put("import_status", JSON.stringify({ rev: ++rev, ok: true, count: 1, bank: 1, message: "Mock: received " + got + " characters" })); got = 0;
-          emit(["import_status"]);
+          let dest = +m[3];
+          if (dest === 0) { if (banks.length > 8) { status(false, 0, "All 8 banks are in use - delete one first"); got = 0; announce(); return; } banks.push({ name: m[4].replace(/\.[^.]*$/, ""), names: [] }); dest = banks.length - 1; }
+          const first = banks[dest].names.length;
+          for (let i = 0; i < 3; i++) banks[dest].names.push((m[4].replace(/\.[^.]*$/, "") + " 1-0" + i).slice(0, 16));
+          bank = dest; preset = first; status(true, 3, "Mock: received " + got + " characters"); got = 0; announce();
         }
         return;
+      }
+      if (key === "program_store") {
+        const m = /^(\d+)\|(.*)$/.exec(v), d = m ? +m[1] : 0;
+        if (!m || d < 1 || d >= banks.length) status(false, 0, "Choose a user bank to save into");
+        else { const nm = clean(m[2]).slice(0, 16) || names()[preset] || "Init"; banks[d].names.push(nm); bank = d; preset = banks[d].names.length - 1; status(true, 0, "Saved " + nm + " to " + banks[d].name); }
+        announce(); return;
+      }
+      if (key === "program_update") {
+        if (bank < 1) status(false, 0, "Select a user bank first"); else status(true, 0, "Updated " + (names()[preset] || ""));
+        announce(); return;
+      }
+      if (key === "bank_export") {
+        const m = /^(\d+)\|(\d+)\|/.exec(v), b = m ? +m[1] : -1, from = m ? +m[2] : -1;
+        if (b < 0 || b >= banks.length || from > banks[b].names.length) put("export_data", JSON.stringify({ rev: ++xrev, ok: false }));
+        else {
+          const part = banks[b].names.slice(from, from + 16).map((nm, i) => ({ name: nm, values: { cutoff: 0.5 + (from + i) / 1000 } }));
+          put("export_data", JSON.stringify({ rev: ++xrev, ok: true, bank: b, name: banks[b].name, from, total: banks[b].names.length, patches: part, count: part.length }));
+        }
+        emit(["export_data"]); return;
+      }
+      if (key === "bank_new") { if (banks.length > 8) status(false, 0, "All 8 banks are in use - delete one first"); else { banks.push({ name: clean(v), names: [] }); bank = banks.length - 1; preset = 0; status(true, 0, "Created bank " + banks[bank].name); } announce(); return; }
+      if (key === "bank_rename") { const m = /^(\d+)\|(.*)$/.exec(v); if (!m || +m[1] < 1 || +m[1] >= banks.length) status(false, 0, "No such bank"); else { banks[+m[1]].name = clean(m[2]); status(true, 0, "Bank renamed to " + banks[+m[1]].name); } announce(); return; }
+      if (key === "bank_delete") {
+        if (n < 1 || n >= banks.length) status(false, 0, "No such bank");
+        else { const gone = banks.splice(n, 1)[0]; if (bank === n) { bank = 0; preset = 0; } else if (bank > n) bank--; status(true, 0, "Deleted bank " + gone.name); }
+        announce(); return;
+      }
+      if (key === "program_delete") {
+        if (bank < 1) status(false, 0, "Select a user bank first");
+        else if (!(n >= 0 && n < names().length)) status(false, 0, "No such program");
+        else { const gone = names().splice(n, 1)[0]; if (preset >= n) preset = Math.max(0, Math.min(preset === n ? n : preset - 1, names().length - 1)); status(true, 0, "Deleted " + gone); }
+        announce(); return;
+      }
+      if (key === "program_rename") {
+        const m = /^(\d+)\|(.*)$/.exec(v);
+        if (bank < 1 || !m || +m[1] >= names().length) status(false, 0, "No such program");
+        else { names()[+m[1]] = clean(m[2]).slice(0, 16); status(true, 0, "Renamed to " + names()[+m[1]]); }
+        announce(); return;
+      }
+      if (key === "program_copy") {
+        const m = /^(\d+)\|(\d+)$/.exec(v);
+        if (!m || +m[2] < 1 || +m[2] >= banks.length) status(false, 0, "Choose a user bank to copy to");
+        else if (+m[1] >= names().length) status(false, 0, "No such program");
+        else { banks[+m[2]].names.push(names()[+m[1]]); status(true, 0, "Copied " + names()[+m[1]] + " to " + banks[+m[2]].name); }
+        announce(); return;
       }
       put(key, v); emit([key]);
     },
@@ -538,7 +638,11 @@ const vals = {};               // plain values by key
 const ctrls = {};              // key -> { update() }
 const labels = {};             // key -> "Osc1 Semi" (LCD text)
 const dragging = new Set();
-let bankNames = [], curPreset = 0, curBank = 0, curName = "";
+let bankNames = [], curPreset = 0, curBank = 0, curName = "";     // bankNames = the programs of the current bank
+let banksInfo = [{ name: "Factory", count: 32 }];                  // every bank: Factory first, then the user banks
+const dirty = new Set();       // names of user banks changed since they were last saved on the device
+const renamedFrom = {};        // new bank name -> the name its saved file still has
+let saving = false;
 for (const k in META) vals[k] = META[k].def;
 
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -776,68 +880,235 @@ function refreshFxLeds() {
 // ======================================================================================================================
 // Programs, banks, import
 // ======================================================================================================================
+function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
 function showProgram() {
-  $("#lcdnum").textContent = curName ? String(curPreset + 1).padStart(2, "0") : "--";
-  $("#lcdname").textContent = curName || "TinyV";
+  setText($("#lcdnum"), curName ? String(curPreset + 1).padStart(2, "0") : "--");
+  setText($("#lcdname"), curName || "TinyV");
   renderList();
 }
 function stepProgram(d) {
-  const n = bankNames.length || 32;
-  remote.setParam(KEYPFX + "preset", String((curPreset + d + n) % n));
+  const n = bankNames.length;
+  if (n) remote.setParam(KEYPFX + "preset", String((curPreset + d + n) % n));
 }
-// Bank selector: Factory (the 32 built-in programs) or Imported (patch files dropped here or found in the module's banks/ folder)
-let importedCount = -1;       // known after an upload in this session; -1 = not known yet
-function bankLabel(b) { return b === 0 ? "Factory" : "Imported" + (importedCount >= 0 ? " (" + importedCount + ")" : ""); }
+
+// ---- banks: Factory (built in) plus user banks. Radio buttons select; the selects below choose import / copy targets.
+function bankLabel(b) { const i = banksInfo[b]; return i ? (dirty.has(i.name) ? "\u2022 " : "") + i.name + " (" + i.count + ")" : (b === 0 ? "Factory" : "Bank " + b); }
+function option(value, text) { const o = el("option", "", text); o.value = value; return o; }
+let bankSig = "";
 function showBank() {
+  const sig = JSON.stringify([banksInfo, curBank, Array.from(dirty)]);
+  if (sig === bankSig) return;
+  bankSig = sig;
   const box = $("#banksel");
-  if (!box.children.length) {
-    [0, 1].forEach((b) => {
-      const btn = el("button", "led"); btn.type = "button"; btn.setAttribute("role", "radio"); btn.dataset.bank = b;
-      btn.addEventListener("click", () => remote.setParam(KEYPFX + "bank", String(b)));
-      box.appendChild(btn);
-    });
-  }
-  for (const btn of box.children) {
-    const b = parseInt(btn.dataset.bank, 10);
-    btn.textContent = bankLabel(b);
-    btn.classList.toggle("on", curBank === b);
-    btn.setAttribute("aria-checked", curBank === b);
-  }
+  box.textContent = "";
+  banksInfo.forEach((bi, b) => {
+    const btn = el("button", "led" + (curBank === b ? " on" : ""), bankLabel(b)); btn.type = "button";
+    btn.setAttribute("role", "radio"); btn.setAttribute("aria-checked", curBank === b);
+    btn.addEventListener("click", () => remote.setParam(KEYPFX + "bank", String(b)));
+    box.appendChild(btn);
+  });
+  const imp = $("#impto"), cp = $("#copyto"), st = $("#storeto"), keep = imp.value;
+  imp.textContent = ""; cp.textContent = ""; st.textContent = "";
+  imp.appendChild(option("0", "New bank"));
+  cp.appendChild(option("", "Copy to..."));
+  st.appendChild(option("", "Save sound to..."));
+  banksInfo.forEach((bi, b) => { if (b) { imp.appendChild(option(String(b), bi.name)); cp.appendChild(option(String(b), bi.name)); st.appendChild(option(String(b), bi.name)); } });
+  imp.value = Array.from(imp.options).some((o) => o.value === keep) ? keep : "0";
+  cp.value = ""; st.value = "";
 }
-function renderList() {
+
+let listSig = "", listPreset = -1, listBank = -1;
+function renderList(force) {
   showBank();
+  refreshTools();
   const box = $("#proglist");
   if (box.hidden) return;
+  // The host pushes the program names every 500 ms; rebuilding an unchanged list would reset its scroll position and flash.
+  const sig = JSON.stringify([curBank, curPreset, banksInfo, bankNames, Array.from(dirty)]);
+  if (!force && sig === listSig) return;
+  listSig = sig;
+  const recentre = force === true || listPreset !== curPreset || listBank !== curBank;
+  listPreset = curPreset; listBank = curBank;
+  const top = box.scrollTop;
   box.textContent = "";
   const banks = el("div", "banks");
-  [0, 1].forEach((b) => {
+  banksInfo.forEach((bi, b) => {
     const btn = el("button", "led" + (curBank === b ? " on" : ""), bankLabel(b)); btn.type = "button";
     btn.addEventListener("click", (e) => { e.stopPropagation(); remote.setParam(KEYPFX + "bank", String(b)); });
     banks.appendChild(btn);
   });
   box.appendChild(banks);
-  if (!bankNames.length) box.appendChild(el("div", "item", "No programs"));
+  if (!bankNames.length) box.appendChild(el("div", "item", "No programs in this bank"));
   bankNames.forEach((nm, i) => {
     const b = el("button", "item" + (i === curPreset ? " cur" : ""), String(i + 1).padStart(2, "0") + "  " + nm);
     b.type = "button"; b.setAttribute("role", "option");
     b.addEventListener("click", () => { remote.setParam(KEYPFX + "preset", String(i)); closeList(); });
     box.appendChild(b);
   });
-  const cur = $(".cur", box); if (cur) box.scrollTop = cur.offsetTop - 80;
+  const cur = $(".cur", box);
+  box.scrollTop = recentre && cur ? cur.offsetTop - 80 : top;
 }
-function openList() { $("#proglist").hidden = false; renderList(); }
+function openList() { $("#proglist").hidden = false; renderList(true); }
 function closeList() { $("#proglist").hidden = true; }
 
-let lastRev = null, waitingImport = false;
+// ---- bank and program management. Everything is a command to the host; its answer arrives as import_status.
+let waiting = null, waitTimer = 0, opSeq = 0, renameMode = "";     // waiting: "import" | "op" | null
+const nonce = () => Date.now() + "." + (++opSeq);
+function expect(kind) { waiting = kind; clearTimeout(waitTimer); waitTimer = setTimeout(() => { waiting = null; refreshTools(); }, 10000); refreshTools(); }
+function refreshTools() {
+  const user = curBank >= 1, prog = user && bankNames.length > 0, busy = waiting === "import";
+  $("#bren").disabled = !user; $("#bdel").disabled = !user;
+  $("#bsave").disabled = !user || !bankNames.length || saving || !!waiting; $("#bdl").disabled = !bankNames.length || saving || !!waiting;
+  $("#storeto").disabled = banksInfo.length < 2; $("#pupd").disabled = !prog;
+  $("#bsave").title = !user ? "Factory is built in; copy programs into a user bank to keep them" : "Save the selected bank on the Move so it is still there after a reload";
+  $("#pren").disabled = !prog; $("#pdel").disabled = !prog;
+  $("#copyto").disabled = bankNames.length === 0 || banksInfo.length < 2;
+  $("#loadbtn").disabled = busy; $("#bnew").disabled = busy;
+  $("#bren").title = user ? "Rename the selected bank" : "Factory cannot be renamed";
+  $("#bdel").title = user ? "Delete the selected bank and its programs" : "Factory cannot be deleted";
+  $("#pren").title = prog ? "Rename the selected program" : "Select a program in a user bank first";
+  $("#pdel").title = prog ? "Remove the selected program from its bank" : "Select a program in a user bank first";
+  if (renameMode === "bank" && !user || renameMode === "program" && !prog) closeRename();
+}
+// Native confirm() is blocked in the manager's sandboxed frame, so destructive buttons ask twice instead.
+function disarm(btn) { clearTimeout(btn._t); if (btn.classList.contains("armed")) { btn.classList.remove("armed"); btn.textContent = btn.dataset.label; } }
+function arm(btn, label, action) {
+  if (btn.classList.contains("armed")) { disarm(btn); action(); return; }
+  document.querySelectorAll(".btn.danger.armed").forEach(disarm);
+  btn.dataset.label = btn.textContent; btn.textContent = label; btn.classList.add("armed");
+  btn._t = setTimeout(() => disarm(btn), 3500);
+}
+function openRename(mode) {
+  renameMode = mode;
+  const box = $("#rename");
+  $("#rentl").textContent = mode === "new" ? "New bank" : mode === "bank" ? "Bank" : "Program";
+  box.maxLength = mode === "program" ? 16 : 32;
+  box.value = mode === "program" ? curName : mode === "bank" ? (banksInfo[curBank] || {}).name || "" : "New bank";
+  $("#renrow").hidden = false; box.focus(); box.select();
+}
+function closeRename() { renameMode = ""; $("#renrow").hidden = true; }
+function commitRename() {
+  const name = $("#rename").value.replace(/[|\x00-\x1f]/g, " ").trim(), mode = renameMode;
+  closeRename();
+  if (!name) return;
+  if (mode === "program") { if (name === curName) return; expect("op"); dirty.add(bankName(curBank)); remote.setParam(KEYPFX + "program_rename", curPreset + "|" + name); }
+  else if (mode === "bank") {
+    const old = bankName(curBank), now = name.slice(0, 32);
+    expect("op"); dirty.delete(old); dirty.add(now); renamedFrom[now] = renamedFrom[old] || old; delete renamedFrom[old];
+    remote.setParam(KEYPFX + "bank_rename", curBank + "|" + name);
+  }
+  else if (mode === "new") { expect("op"); dirty.add(name.slice(0, 32)); remote.setParam(KEYPFX + "bank_new", name + "|" + nonce()); }
+}
+function bankName(b) { return (banksInfo[b] || {}).name || ""; }
+function copyProgram(dest) {
+  if (dest && bankNames.length) { expect("op"); dirty.add(bankName(+dest)); remote.setParam(KEYPFX + "program_copy", curPreset + "|" + dest); }
+}
+function storeSound(dest) {
+  if (!dest) return;
+  expect("op"); dirty.add(bankName(+dest));
+  remote.setParam(KEYPFX + "program_store", dest + "|" + curName.replace(/[|\x00-\x1f]/g, " ").trim().slice(0, 16));
+}
+
+// ---- saving banks on the Move. The host serialises a bank in chunks (export_data); the page assembles one .json bank file
+// and uploads it with the manager's own file API (same origin as this page) into the folder the module scans at load.
+const USER_BANKS_PARENT = "/data/UserData/schwung", USER_BANKS_NAME = "tinyv_banks", USER_BANKS_DIR = USER_BANKS_PARENT + "/" + USER_BANKS_NAME;
+const MAX_BANK_FILE = 1000000;      // BankScan reads at most 1 MB per file
+let exportJob = null, lastExport = null;
+function fileNameFor(name) { return (String(name).replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_").replace(/\.+$/, "").trim().slice(0, 32) || "Bank") + ".json"; }
+function fetchBank(b) {
+  return new Promise((resolve, reject) => {
+    const patches = []; let from = 0;
+    const fail = (msg) => { exportJob = null; reject(new Error(msg)); };
+    const ask = () => {
+      const job = { b, from, base: lastExport, timer: 0 };
+      job.timer = setTimeout(() => fail("The Move did not answer"), 6000);
+      job.done = (o) => {
+        clearTimeout(job.timer);
+        if (!o.ok) return fail("The Move could not export that bank");
+        for (const p of o.patches || []) patches.push(p);
+        from += o.count || 0;
+        if (!o.count || from >= o.total) { exportJob = null; resolve({ name: o.name, patches }); } else ask();
+      };
+      exportJob = job;
+      remote.setParam(KEYPFX + "bank_export", b + "|" + from + "|" + nonce());
+    };
+    ask();
+  });
+}
+function onExportData(raw) {
+  let o; try { o = JSON.parse(raw); } catch (e) { return; }
+  lastExport = o.rev;
+  const job = exportJob;
+  if (!job || o.rev === job.base || (o.ok && (o.bank !== job.b || o.from !== job.from))) return;
+  job.done(o);
+}
+function bankFileText(data) {
+  const text = JSON.stringify({ format: "tinyv-bank", version: 1, name: data.name, patches: data.patches });
+  if (text.length > MAX_BANK_FILE) throw new Error("That bank is too large to save (1 MB limit)");
+  return text;
+}
+async function manager(path, fields, file) {
+  const fd = new FormData();
+  for (const k in fields) fd.append(k, fields[k]);
+  if (file) fd.append("file", new Blob([file.text], { type: "application/json" }), file.name);
+  const m = /(?:^|; )csrf_token=([^;]*)/.exec(document.cookie || "");
+  const r = await fetch(path, { method: "POST", headers: { "X-CSRF-Token": m ? decodeURIComponent(m[1]) : "" }, body: fd });
+  if (!r.ok) throw new Error("The manager refused (" + r.status + ")");
+}
+async function putBankFile(name, text) {
+  if (remote.mock) { (window.__files = window.__files || {})[name] = text; return; }
+  await manager("/files/mkdir", { path: USER_BANKS_PARENT, name: USER_BANKS_NAME });
+  await manager("/files/upload", { path: USER_BANKS_DIR }, { name, text });
+}
+async function removeBankFile(name) {      // best effort; only ever a .json file inside the user bank folder
+  if (!/^[^\/\\]+\.json$/.test(name)) return;
+  if (remote.mock) { if (window.__files) delete window.__files[name]; return; }
+  try { await manager("/files/delete", { path: USER_BANKS_DIR + "/" + name }); } catch (e) { /* nothing saved under that name */ }
+}
+async function saveBank() {
+  if (curBank < 1 || !bankNames.length || saving) return;
+  const b = curBank, name = bankName(b);
+  saving = true; refreshTools(); info("Saving " + name + " ...", true);
+  try {
+    const data = await fetchBank(b);
+    data.name = data.name || name;
+    const file = fileNameFor(data.name);
+    await putBankFile(file, bankFileText(data));
+    const old = renamedFrom[data.name];
+    if (old && fileNameFor(old) !== file) await removeBankFile(fileNameFor(old));
+    delete renamedFrom[data.name];
+    dirty.delete(name);
+    info("Saved " + data.patches.length + " programs to the Move as " + file);
+  } catch (e) { info("Save failed: " + (e && e.message || e)); }
+  saving = false; refreshTools(); renderList(true); showBank();
+}
+async function downloadBank() {
+  if (!bankNames.length || saving) return;
+  const b = curBank, name = bankName(b);
+  saving = true; refreshTools();
+  try {
+    const data = await fetchBank(b);
+    data.name = data.name || name;
+    const url = URL.createObjectURL(new Blob([bankFileText(data)], { type: "application/json" }));
+    const a = el("a"); a.href = url; a.download = fileNameFor(data.name); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    info("Download started (if nothing happens, open the Pop out window)");
+  } catch (e) { info("Download failed: " + (e && e.message || e)); }
+  saving = false; refreshTools();
+}
+
+let lastRev = null;
 function handleImportStatus(s) {
   let o; try { o = JSON.parse(s); } catch (e) { return; }
-  if (typeof o.bank === "number") { importedCount = o.bank; showBank(); }     // "bank" = programs in the Imported bank
   if (lastRev === null) { lastRev = o.rev; return; }        // first value after load: not a result of this session
   if (o.rev === lastRev) return;
   lastRev = o.rev;
-  if (!waitingImport) return;
-  waitingImport = false;
-  info((o.ok ? "Imported " + o.count + " program" + (o.count === 1 ? "" : "s") : "Import failed") + (o.message ? ": " + o.message : ""));
+  if (!waiting) return;
+  const kind = waiting;
+  waiting = null; clearTimeout(waitTimer); refreshTools();
+  if (kind === "import" && o.ok && curBank >= 1) { dirty.add(bankName(curBank)); showBank(); renderList(); }
+  if (kind === "import") info(o.ok ? "Added " + o.count + " program" + (o.count === 1 ? "" : "s") + (o.message ? " - " + o.message : "") : "Import failed: " + (o.message || "unknown error"));
+  else info(o.message || (o.ok ? "Done" : "Failed"));
 }
 
 function uploadFile(file) {
@@ -847,13 +1118,13 @@ function uploadFile(file) {
   rd.onerror = () => info("Could not read " + file.name);
   rd.onload = () => {
     let chunks;
-    try { chunks = importValues(file.name, new Uint8Array(rd.result)); } catch (e) { info(e.message); return; }
-    waitingImport = true;
+    try { chunks = importValues(file.name, new Uint8Array(rd.result), parseInt($("#impto").value, 10) || 0); } catch (e) { info(e.message); return; }
+    expect("import");
     info("Uploading " + file.name + " ...", true);
     let i = 0;
     const next = () => {
       remote.setParam(KEYPFX + "import", chunks[i++]);
-      if (i < chunks.length) setTimeout(next, 25); else info("Uploaded, waiting for the device ...", true);
+      if (i < chunks.length) setTimeout(next, 25); else if (waiting === "import") info("Uploaded, waiting for the device ...", true);
     };
     next();
   };
@@ -874,10 +1145,19 @@ function onParams(params) {
       if (vals[k] !== v) { vals[k] = v; if (ctrls[k]) ctrls[k].update(); changed.push(k); }
     } else if (k === "preset_name") { const p = parseProgram(raw); curName = p.name; if (p.n) curPreset = p.n - 1; showProgram(); }
     else if (k === "preset") { curPreset = parseInt(raw, 10) || 0; showProgram(); }
-    else if (k === "bank") { curBank = parseInt(raw, 10) ? 1 : 0; renderList(); }
-    else if (k === "bank_names") { try { bankNames = JSON.parse(raw).names || []; } catch (e) { bankNames = []; } renderList(); }
+    else if (k === "bank") { curBank = Math.max(0, parseInt(raw, 10) || 0); renderList(); }
+    else if (k === "bank_names") {
+      try {
+        const o = JSON.parse(raw);
+        bankNames = o.names || [];
+        if (Array.isArray(o.banks) && o.banks.length) banksInfo = o.banks;
+        if (typeof o.bank === "number") curBank = o.bank;
+      } catch (e) { bankNames = []; }
+      renderList();
+    }
     else if (k === "voices") { const bits = voiceBits(raw); document.querySelectorAll("#voices i").forEach((n, i) => n.classList.toggle("on", !!bits[i])); }
     else if (k === "import_status") handleImportStatus(raw);
+    else if (k === "export_data") onExportData(raw);
   }
   refreshFxLeds();
   if (changed.length && changed.length <= 2) touched(changed[changed.length - 1]);      // a hardware knob moved
@@ -898,11 +1178,19 @@ function applyChainParams(list) {
 // ======================================================================================================================
 // Wiring
 // ======================================================================================================================
+// Compact / narrow layouts switch with a dead band wider than any scrollbar, so the page height can never feed back into the width.
+function layoutMode() {
+  const app = $("#app"), w = window.innerWidth;
+  app.classList.toggle("compact", app.classList.contains("compact") ? w < 1020 : w < 980);
+  app.classList.toggle("narrow", app.classList.contains("narrow") ? w < 600 : w < 560);
+}
 function init() {
+  layoutMode();
   build();
   for (const k in ctrls) ctrls[k].update();
   refreshFxLeds();
   showBank();
+  refreshTools();
 
   $("#prev").addEventListener("click", () => stepProgram(-1));
   $("#next").addEventListener("click", () => stepProgram(1));
@@ -910,6 +1198,24 @@ function init() {
   document.addEventListener("click", (e) => { if (!e.target.closest(".lcdhost")) closeList(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeList(); });
   $("#loadbtn").addEventListener("click", () => $("#file").click());
+  $("#bnew").addEventListener("click", () => openRename("new"));
+  $("#bren").addEventListener("click", () => openRename("bank"));
+  $("#pren").addEventListener("click", () => openRename("program"));
+  $("#renok").addEventListener("click", commitRename);
+  $("#rencancel").addEventListener("click", closeRename);
+  $("#rename").addEventListener("keydown", (e) => { if (e.key === "Enter") commitRename(); else if (e.key === "Escape") closeRename(); });
+  $("#bdel").addEventListener("click", () => arm($("#bdel"), "Delete bank?", () => {
+    const name = bankName(curBank);
+    expect("op"); dirty.delete(name); delete renamedFrom[name];
+    remote.setParam(KEYPFX + "bank_delete", curBank + "|" + nonce());
+    removeBankFile(fileNameFor(name));             // a saved copy would otherwise come back at the next reload
+  }));
+  $("#pdel").addEventListener("click", () => arm($("#pdel"), "Delete?", () => { expect("op"); dirty.add(bankName(curBank)); remote.setParam(KEYPFX + "program_delete", curPreset + "|" + nonce()); }));
+  $("#pupd").addEventListener("click", () => arm($("#pupd"), "Overwrite?", () => { expect("op"); dirty.add(bankName(curBank)); remote.setParam(KEYPFX + "program_update", nonce()); }));
+  $("#storeto").addEventListener("change", (e) => { storeSound(e.target.value); e.target.value = ""; });
+  $("#bsave").addEventListener("click", saveBank);
+  $("#bdl").addEventListener("click", downloadBank);
+  $("#copyto").addEventListener("change", (e) => { copyProgram(e.target.value); e.target.value = ""; });
   $("#file").addEventListener("change", (e) => { uploadFile(e.target.files[0]); e.target.value = ""; });
 
   const setPage = (p) => {
@@ -938,7 +1244,7 @@ function init() {
 
   remote.onParamChange(onParams);
   Promise.resolve(remote.getChainParams && remote.getChainParams()).then(applyChainParams, () => {});
-  window.addEventListener("resize", () => { for (const k in ctrls) ctrls[k].update(); });
+  window.addEventListener("resize", () => { layoutMode(); for (const k in ctrls) ctrls[k].update(); });
 }
 init();
 </script>

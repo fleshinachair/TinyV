@@ -5,13 +5,36 @@
 
 namespace tinyv {
 
+namespace {
+// Velocity response (black-box measured on a K-Station): a cubic velocity curve. Positive depth scales from 1 at full
+// velocity down to (1 - depth) at velocity 0; negative depth inverts it, so soft notes are louder / modulate more.
+inline float velScale(float depth, float vel)
+{
+    const float c = vel * vel * vel;
+    return depth >= 0.0f ? 1.0f - depth * (1.0f - c) : 1.0f + depth * c;
+}
+// LFO delay fades the LFO in linearly from this fraction of its depth (K-Station-like) to full over the delay time.
+constexpr float kLfoFadeStart = 0.2f;
+} // namespace
+
 void Voice::init(int index, uint32_t seed)
 {
     rng_.seed(seed * 2654435761u + static_cast<uint32_t>(index) * 40503u + 1u);
     for (int k = 0; k < 3; ++k) osc_[k].reset(rng_.unipolar());
+    // Random detune pattern: fixed per voice slot (K-Station-like: the same offsets on every note of a voice; the first
+    // slot leaves osc 1 in tune, as measured). Derived from the slot index only, so it is repeatable.
+    {
+        uint32_t h = static_cast<uint32_t>(index) * 2246822519u + 374761393u;
+        for (int k = 0; k < 3; ++k) {
+            h ^= h >> 15; h *= 2654435761u; h ^= h >> 13;
+            randOff_[k] = static_cast<float>(h & 0xFFFFu) / 32767.5f - 1.0f;
+        }
+        if (index == 0) { randOff_[0] = 0.0f; randOff_[1] = 0.964f; randOff_[2] = -0.436f; }
+    }
     filter_.reset();
     env1_.kill();
     env2_.kill();
+    envFm_.kill();
     note = -1;
     gate = sustained = false;
     driftCounter_ = 0;
@@ -30,7 +53,7 @@ void Voice::setTargetNote(int n, bool glide, const VoiceParams& vp)
 }
 
 void Voice::start(int n, float velocity, float detuneSemis, float pan, float fromPitch, const VoiceParams& vp,
-                  const float lfoPhase[2])
+                  const float lfoPhase[2], int unisonIndex)
 {
     const bool wasActive = active();
     note = n;
@@ -47,7 +70,8 @@ void Voice::start(int n, float velocity, float detuneSemis, float pan, float fro
     setTargetNote(n, fromPitch >= 0.0f, vp);
 
     if (vp.oscReset) {
-        for (int k = 0; k < 3; ++k) osc_[k].reset(0.0f);
+        // Unison voices start 20 degrees apart (black-box measured on a K-Station with keysync on).
+        for (int k = 0; k < 3; ++k) osc_[k].reset(vp.oscPhase + static_cast<float>(unisonIndex) * (20.0f / 360.0f));
     } else if (!wasActive) {
         for (int k = 0; k < 3; ++k) osc_[k].reset(rng_.unipolar());   // free-running analog feel, decorrelated unison
     }
@@ -59,10 +83,12 @@ void Voice::start(int n, float velocity, float detuneSemis, float pan, float fro
         filter_.reset();
         env1_.triggerFromZero();
         env2_.triggerFromZero();
-        env2Value_ = 0.0f;
+        envFm_.triggerFromZero();
+        env2Value_ = envFmValue_ = 0.0f;
     } else {                       // stolen / retriggered voice: continue from the current level, no click
         env1_.trigger();
         env2_.trigger();
+        envFm_.trigger();
     }
     control(vp);
 }
@@ -76,6 +102,7 @@ void Voice::legato(int n, float velocity, bool glide, bool retrigEnv1, bool retr
     setTargetNote(n, glide, vp);
     if (retrigEnv1 || !env1_.active()) env1_.trigger();
     if (retrigEnv2 || !env2_.active()) env2_.trigger();
+    if (retrigEnv2 || !envFm_.active()) envFm_.trigger();
 }
 
 void Voice::release()
@@ -84,6 +111,7 @@ void Voice::release()
     sustained = false;
     env1_.release();
     env2_.release();
+    envFm_.release();
 }
 
 void Voice::kill()
@@ -93,6 +121,7 @@ void Voice::kill()
     note = -1;
     env1_.kill();
     env2_.kill();
+    envFm_.kill();
     filter_.reset();
 }
 
@@ -118,7 +147,7 @@ void Voice::control(const VoiceParams& vp)
     for (int i = 0; i < 2; ++i) {
         lfo[i] = lfo_[i].advance(vp.lfoWave[i], vp.lfoInc[i], rng_);
         if (lfoFade_[i] < 1.0f) lfoFade_[i] = std::fmin(1.0f, lfoFade_[i] + vp.lfoDelayInc[i]);
-        lfo[i] *= lfoFade_[i];
+        lfo[i] *= kLfoFadeStart + (1.0f - kLfoFadeStart) * lfoFade_[i];
     }
 
     // VCO drift: each oscillator wanders slowly towards a new random target every 0.3 - 0.9 s
@@ -128,19 +157,23 @@ void Voice::control(const VoiceParams& vp)
     }
     for (int k = 0; k < 3; ++k) drift_[k] += (driftTarget_[k] - drift_[k]) * 0.0015f;
 
-    const float e2 = env2Value_ * (1.0f - vp.env2Vel * (1.0f - velocity_));
+    const float e2 = env2Value_ * velScale(vp.env2Vel, velocity_);
     const float driftSemis = vp.driftCents * 0.01f;
     const float base = pitch_ + detune_ + vp.pitchMod + lfo[0] * vp.vibSemis + noteOffsetCents_ * driftSemis * 0.5f;
     const float invSr = 1.0f / vp.sampleRate;
     for (int k = 0; k < 3; ++k) {
         const VoiceParams::Osc& o = vp.osc[k];
-        const float p = clampv(base + o.pitch + lfo[0] * o.lfoPitch + e2 * o.envPitch + drift_[k] * driftSemis, -24.0f, 150.0f);
+        const float p = clampv(base + o.pitch + lfo[0] * o.lfoPitch + e2 * o.envPitch + drift_[k] * driftSemis
+                               + randOff_[k] * vp.randDetuneSemis, -24.0f, 150.0f);
         dt_[k] = noteToHz(p) * invSr;
         osc_[k].setWave(o.wave);
         osc_[k].setPulseWidth(o.pw + o.pwmLfo * lfo[1] + o.pwmEnv * e2);
     }
-    const float fm = clampv(vp.fmAmount + vp.fmEnv * e2, 0.0f, 1.0f);
-    fmIndex_ = fm * fm * 3.0f;
+    // FM index = peak deviation / carrier frequency (K-Station-like range, through zero). The FM envelope adds to the
+    // static amount in squared terms (black-box measured on a K-Station: env depth d adds what amount d alone gives).
+    const float envFm = envFmValue_ * velScale(vp.fmVel, velocity_);
+    const float fmSq = vp.fmAmount * vp.fmAmount + (vp.fmEnv >= 0.0f ? 1.0f : -1.0f) * vp.fmEnv * vp.fmEnv * envFm;
+    fmIndex_ = clampv(fmSq, 0.0f, 1.0f) * 25.5f;
 
     float cut = vp.cutoffNote + vp.keyTrack * (pitch_ - 60.0f) + vp.filterVelSemis * (velocity_ - 1.0f)
               + vp.filterEnvSemis * e2 + vp.filterLfoSemis * lfo[1] + vp.wheelCutoffSemis + drift_[0] * vp.driftCents * 0.03f;
@@ -149,7 +182,7 @@ void Voice::control(const VoiceParams& vp)
     filter_.setTarget(noteToHz(cut), vp.resonance, vp.sampleRate);
     filter_.flush();
 
-    ampGain_ = (1.0f - vp.env1Vel * (1.0f - velocity_)) * vp.voiceGain;
+    ampGain_ = velScale(vp.env1Vel, velocity_) * vp.voiceGain;
 }
 
 void Voice::render(const VoiceParams& vp, float* outL, float* outR, int n)
@@ -164,6 +197,7 @@ void Voice::render(const VoiceParams& vp, float* outL, float* outR, int n)
     for (int i = 0; i < n; ++i) {
         const float e1 = env1_.tick(vp.env1);
         env2Value_ = env2_.tick(vp.env2);
+        if (vp.fmEnv != 0.0f) envFmValue_ = envFm_.tick(vp.envFm);
 
         const float s1 = need1 ? osc_[0].tick(dt_[0]) : 0.0f;
         const float syncD = (vp.sync && osc_[0].wrapped) ? osc_[0].wrapD : -1.0f;
@@ -199,6 +233,7 @@ int Voice::debugCountDenormals() const
     c += isDenormal(env1_.level()) ? 1 : 0;
     c += isDenormal(env2_.level()) ? 1 : 0;
     c += isDenormal(env2Value_) ? 1 : 0;
+    c += isDenormal(envFm_.level()) ? 1 : 0;
     return c;
 }
 

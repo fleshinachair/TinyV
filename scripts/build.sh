@@ -90,8 +90,10 @@ Files placed here are imported when the module is created (restart Move / reload
   *.fxp / *.fxb  V-Station VST presets / banks (embedded SysEx; other layouts are mapped approximately)
   *.json         TinyV patches or banks
 
-Everything found becomes the "Imported" bank (Select Bank on the device, or the bank switch in the web UI).
-You can also drop files on the LCD in the Remote UI (http://move.local:7700/remote-ui) without copying anything here.
+Each file becomes its own bank, named after the file (up to 8 banks; Select Bank on the device, or the bank buttons in the web UI).
+You can also drop files anywhere on the Remote UI (http://move.local:7700/remote-ui) without copying anything here.
+Banks you save from the Remote UI (Save to Move) are kept in /data/UserData/schwung/tinyv_banks/ and are loaded after this folder;
+a bank there replaces a bank of the same name from this folder.
 Third-party bank files stay on your device; keep them out of version control.
 BANKS_EOF
 

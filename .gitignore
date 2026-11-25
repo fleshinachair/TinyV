@@ -2,6 +2,8 @@ build/
 build-*/
 dist/
 TinyV.tar.gz
+# local render output (listening tests)
+out/
 *.exe
 *.pdb
 # third-party patch data stays local
@@ -12,3 +14,9 @@ banks/
 # sound-calibration tooling and data live outside this repository
 calibration/
 __pycache__/
+
+# third-party plug-in binaries (V-Station) are never committed
+*.dll
+
+# third-party firmware / factory data - never commit
+roms/

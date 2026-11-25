@@ -7,8 +7,8 @@
  *
  *   Left/Right (CC 62/63) or Track buttons (CC 43..40) switch pages. Encoders 1-8 = CC 71-78 (relative).
  *   Jog wheel (CC 14) scrolls the programs of the current bank and loads each as you go.
- *   Jog click (CC 3) switches bank: Factory <-> Imported (the Imported bank holds the patch files found in the module's
- *   banks/ folder or sent from the remote UI; without any, the click just says so).
+ *   Jog click (CC 3) steps to the next bank with programs: Factory, then one bank per patch file found in the module's
+ *   banks/ folder or created from the remote UI (without any user bank, the click just says so).
  *
  * Self-contained: only the documented host globals (clear_screen, print, fill_rect, host_module_get_param,
  * host_module_set_param) and no imports.
@@ -88,7 +88,7 @@ const PAGES = [
         ["osc1_pwm_env","O1PmEn",-1,1,"bi"],
         ["osc1_lfo_pitch","O1LfoP",-1,1,"bi"],
         ["osc1_env_pitch","O1EnvP",-1,1,"bi"],
-        null ] },
+        ["rand_detune","RndDet",0,1,"pct"] ] },
     { name: "Osc 2", knobs: [
         ["osc2_oct","O2Oct",-2,2,"int"],
         ["osc2_pw","O2PW",0.02,0.98,"pct"],
@@ -96,8 +96,8 @@ const PAGES = [
         ["osc2_pwm_env","O2PmEn",-1,1,"bi"],
         ["osc2_lfo_pitch","O2LfoP",-1,1,"bi"],
         ["osc2_env_pitch","O2EnvP",-1,1,"bi"],
-        null,
-        null ] },
+        ["fm_attack","FMAtk",0,1,"pct"],
+        ["fm_decay","FMDec",0,1,"pct"] ] },
     { name: "Osc 3", knobs: [
         ["osc3_oct","O3Oct",-2,2,"int"],
         ["osc3_cents","O3Fine",-50,50,"val:ct"],
@@ -106,20 +106,20 @@ const PAGES = [
         ["osc3_pwm_env","O3PmEn",-1,1,"bi"],
         ["osc3_lfo_pitch","O3LfoP",-1,1,"bi"],
         ["osc3_env_pitch","O3EnvP",-1,1,"bi"],
-        null ] },
+        ["fm_vel","FMVel",-1,1,"bi"] ] },
     { name: "Voice", knobs: [
         ["uni_spread","Spread",0,1,"pct"],
         ["glide_mode","GlMode",0,1,"enum:Exp|Linear"],
         ["glide_auto","AutoGl",0,1,"enum:Off|On"],
         ["drift","Drift",0,1,"pct"],
         ["bend_range","Bend",0,12,"int"],
-        ["osc_reset","OscRst",0,1,"enum:Off|On"],
+        ["osc_reset","OscRst",0,15,"enum:Off|0deg|24deg|48deg|72deg|96deg|120deg|144deg|168deg|192deg|216deg|240deg|264deg|288deg|312deg|336deg"],
         ["wheel_vib","WhlVib",0,1,"pct"],
         ["wheel_cutoff","WhlCut",-1,1,"bi"] ] },
     { name: "Mod/Vel", knobs: [
         ["filter_vel","FltVel",0,1,"pct"],
-        ["env1_vel","AVel",0,1,"pct"],
-        ["env2_vel","MVel",0,1,"pct"],
+        ["env1_vel","AVel",-1,1,"bi"],
+        ["env2_vel","MVel",-1,1,"bi"],
         ["env1_trigger","ATrig",0,1,"enum:Single|Multi"],
         ["env2_trigger","MTrig",0,1,"enum:Single|Multi"],
         ["lfo1_keysync","L1Key",0,1,"enum:Off|On"],
@@ -142,7 +142,16 @@ const PAGES = [
         ["autopan_depth","APDepth",0,1,"pct"],
         ["autopan_rate","APRate",0,1,"pct"],
         ["autopan_sync","APSync",0,17,"enum:Off|1/32T|1/32|1/16T|1/16|1/8T|1/16D|1/8|1/4T|1/8D|1/4|1/2T|1/4D|1/2|1/2D|1 bar|2 bars|4 bars"],
-        ["lfo2_delay","L2Dly",0,1,"pct"] ] }
+        ["lfo2_delay","L2Dly",0,1,"pct"] ] },
+    { name: "FX More", knobs: [
+        ["delay_ratio","DlyRat",0,11,"enum:1/1|4/3|3/4|3/2|2/3|2/1|1/2|3/1|1/3|4/1|1/4|1/Off"],
+        ["delay_width","DlyWid",0,1,"pct"],
+        null,
+        null,
+        null,
+        null,
+        null,
+        null ] }
 ];
 /*PAGES-END*/
 
@@ -225,9 +234,10 @@ function turn(idx, delta) {
 }
 
 // ---- programs and banks --------------------------------------------------------------------------------------------
-let bank = 0;                            // 0 = Factory, 1 = Imported
-let bankCount = 1;                       // 2 once an Imported bank exists
-let importedName = "Imported";
+let bank = 0;                            // 0 = Factory, 1.. = user banks
+let bankCount = 1;                       // Factory plus the user banks
+let bankNames = ["Factory"];             // display names, without the "(n)" size
+let bankSizes = [32];
 let presetCount = 32;
 let presetSel = 0;
 let listTicks = 0;                       // the name list stays on screen this long after the last scroll
@@ -240,14 +250,15 @@ function loadBankState() {
     try {
         const list = JSON.parse(getStr("bank_list") || "[]");
         bankCount = Math.max(1, list.length);
-        if (list.length > 1) importedName = String(list[1].label || "Imported").replace(/ \(\d+\)$/, "");
-    } catch (e) { bankCount = 1; }
+        bankNames = list.map((b) => String(b.label || "").replace(/ \((\d+)\)$/, ""));
+        bankSizes = list.map((b) => { const m = /\((\d+)\)$/.exec(String(b.label || "")); return m ? +m[1] : 0; });
+    } catch (e) { bankCount = 1; bankNames = ["Factory"]; bankSizes = [32]; }
     const n = Math.round(readParam("preset_count"));
-    if (n > 0) presetCount = n;
+    if (n >= 0) presetCount = n;
     presetSel = Math.max(0, Math.min(presetCount - 1, Math.round(readParam("preset"))));
 }
 
-function bankLabel(b) { return b === 1 ? importedName : "Factory"; }
+function bankLabel(b) { return bankNames[b] || (b === 0 ? "Factory" : "Bank " + b); }
 
 function programLabel(i) {
     const key = bank + ":" + i;
@@ -256,7 +267,7 @@ function programLabel(i) {
 }
 
 function scrollPrograms(steps) {
-    if (!steps) return;
+    if (!steps || presetCount <= 0) return;
     const next = Math.max(0, Math.min(presetCount - 1, presetSel + steps));
     if (next === presetSel) return;
     presetSel = next;
@@ -267,8 +278,13 @@ function scrollPrograms(steps) {
 
 function switchBank() {
     loadBankState();
-    if (bankCount < 2) { showToast("No imported bank"); return; }
-    writeParam("bank", bank === 1 ? 0 : 1);   // the DSP loads the new bank's first program
+    let next = -1;
+    for (let i = 1; i <= bankCount; i++) {     // the next bank that has programs, wrapping through Factory
+        const b = (bank + i) % bankCount;
+        if (b !== bank && bankSizes[b] > 0) { next = b; break; }
+    }
+    if (next < 0) { showToast("No other bank"); return; }
+    writeParam("bank", next);                 // the DSP loads the new bank's first program
     labelsReset();
     loadBankState();
     listTicks = 90;
@@ -279,7 +295,7 @@ function labelsReset() { for (const k in labels) delete labels[k]; }
 
 function drawProgramList() {
     const rows = 5, top = Math.max(0, Math.min(presetCount - rows, presetSel - 2));
-    const count = String(presetSel + 1) + "/" + presetCount;
+    const count = presetCount > 0 ? String(presetSel + 1) + "/" + presetCount : "empty";
     print(0, 0, fit(bankLabel(bank), 14), 1);
     print(128 - 6 * count.length, 0, count, 1);
     fill_rect(0, 9, 128, 1, 1);
@@ -313,7 +329,7 @@ function draw() {
         if (right) { const t = fmt(right, 10 - right[1].length); print(66, y, right[1], 1); print(128 - 6 * t.length, y, t, 1); }
     }
     fill_rect(0, 55, 128, 1, 1);
-    print(0, 57, toastTicks > 0 ? toast : fit(bank === 1 ? "I " + presetName() : presetName(), 21), 1);
+    print(0, 57, toastTicks > 0 ? toast : fit(bank > 0 ? "B" + bank + " " + presetName() : presetName(), 21), 1);
 }
 
 globalThis.init = function () {

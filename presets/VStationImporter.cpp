@@ -4,14 +4,16 @@
 //
 // Program block byte offsets and packed bit fields follow the K-Station manual's "PROGRAM DATA BLOCK" table.
 // "Signed" bytes store -64..+63 as 0..127 (64 = zero), per the manual's *** convention.
-// Units the manual does not define (envelope/LFO time curves, sync-division tables) are mapped proportionally onto
-// TinyV's ranges: imported patches are a close starting point, not a bit-exact emulation.
+// Filter cutoff/resonance/overdrive, envelope times and unison detune use knob maps measured by black-box audio
+// comparison (KStationMaps.h). Other units the manual does not define (LFO rates, sync-division tables) are mapped
+// proportionally onto TinyV's ranges: imported patches are a close starting point, not a bit-exact emulation.
 #include "VStationImporter.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
+#include "KStationMaps.h"
 #include "PatchJson.h"
 
 namespace tinyv {
@@ -20,6 +22,8 @@ namespace {
 
 inline int sgn(uint8_t v) { return static_cast<int>(v & 0x7F) - 64; }
 inline float u7(uint8_t v) { return static_cast<float>(v & 0x7F) / 127.0f; }
+// Measured K-Station knob maps (KStationMaps.h) where the knob law differs from TinyV's normalised range.
+inline float km(const float (&map)[128], uint8_t v) { return map[v & 0x7F]; }
 inline float s64(uint8_t v) { const float s = static_cast<float>(sgn(v)) / 64.0f; return s < -1.0f ? -1.0f : (s > 1.0f ? 1.0f : s); }
 inline float spos(uint8_t v) { const float s = static_cast<float>(sgn(v)) / 63.0f; return s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s); }
 
@@ -387,9 +391,11 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
     p.set(P_GLIDE_AUTO, pmode == 1 ? 1.0f : 0.0f);
     p.set(P_FILTER_SLOPE, (b[0] >> 5) & 1);
     p.set(P_FILTER_TYPE, FT_LP);
-    p.set(P_UNI_DETUNE, u7(b[1]));
-    p.set(P_DRIFT, u7(b[2]) * 0.6f + 0.05f);          // "individual oscillator random detune"
-    p.set(P_GLIDE, u7(b[3]));
+    p.set(P_UNI_DETUNE, km(kKsUniDetune, b[1]));
+    p.set(P_UNI_SPREAD, 0.0f);                        // K-Station unison is mono (measured)
+    p.set(P_DRIFT, 0.0f);                             // the K-Station's pitch does not wander
+    p.set(P_RAND_DETUNE, u7(b[2]));                   // "individual oscillator random detune": fixed offsets, linear
+    p.set(P_GLIDE, km(kKsGlide, b[3]));
     // 5: osc waveforms (2 bits each: sine, tri, saw, square) / portamento mode (bit 6: 0 exp, 1 linear)
     for (int k = 0; k < 3; ++k) p.set(P_OSC1_WAVE + 9 * k, static_cast<float>((b[5] >> (2 * k)) & 3));
     p.set(P_GLIDE_MODE, (b[5] >> 6) & 1);
@@ -403,11 +409,11 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
         const int base = P_OSC1_WAVE + 9 * k;
         p.set(base + 2, static_cast<float>(sgn(o[0])));                 // semitone -12..+12
         p.set(base + 3, static_cast<float>(sgn(o[1])));                 // cents -50..+50
-        p.set(base + 4, 0.5f + static_cast<float>(sgn(o[5])) / 128.0f * 0.9f);   // pulse width position (64 = 50 %)
-        p.set(base + 5, s64(o[6]));                                     // LFO2 -> PWM
-        p.set(base + 6, s64(o[7]));                                     // mod env -> PWM
-        p.set(base + 7, s64(o[3]));                                     // LFO1 -> pitch
-        p.set(base + 8, s64(o[4]));                                     // mod env -> pitch
+        p.set(base + 4, static_cast<float>(o[5] & 0x7F) / 128.0f);      // pulse width: duty = knob / 128
+        p.set(base + 5, s64(o[6]));                                     // LFO2 -> PWM (duty +-knob offset / 128)
+        p.set(base + 6, s64(o[7]));                                     // mod env -> PWM (duty +knob offset / 64)
+        p.set(base + 7, km(kKsDepthPitch, o[3]));                       // LFO1 -> pitch
+        p.set(base + 8, km(kKsDepthPitch, o[4]));                       // mod env -> pitch
     }
     // Bend wheel amount (osc 1), taken as semitones (assumption: the manual gives no unit).
     {
@@ -424,44 +430,51 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
     p.set(P_RING_LEVEL, u7(b[41]));
 
     // 43..55: filter
-    p.set(P_DRIVE, u7(b[43]));
-    p.set(P_RESONANCE, u7(b[44]));
-    p.set(P_CUTOFF, u7(b[46]));
+    p.set(P_DRIVE, km(kKsDrive, b[43]));
+    p.set(P_RESONANCE, km(kKsResonance, b[44]));
+    p.set(P_CUTOFF, km(((b[0] >> 5) & 1) ? kKsCutoff24 : kKsCutoff12, b[46]));
     p.set(P_KEY_TRACK, u7(b[47]));
     p.set(P_WHEEL_CUTOFF, s64(b[48]));
-    p.set(P_FILTER_LFO, s64(b[51]));
-    p.set(P_FILTER_ENV, s64(b[52]));
+    p.set(P_FILTER_LFO, km(kKsDepthFilter, b[51]));
+    p.set(P_FILTER_ENV, km(kKsDepthFilter, b[52]));
 
-    // 56..60: FM (fixed level + envelope depth; TinyV drives the FM depth from env 2)
+    // 56..60: FM level, FM envelope depth, FM envelope velocity / attack / decay. An envelope depth offset of d adds what
+    // a level of 2d gives on its own (measured), hence the factor 2 against TinyV's fm_env (same squared law).
     p.set(P_FM_AMOUNT, u7(b[56]));
-    p.set(P_FM_ENV, s64(b[57]));
+    {
+        const float d = 2.0f * static_cast<float>(sgn(b[57])) / 127.0f;
+        p.set(P_FM_ENV, d < -1.0f ? -1.0f : (d > 1.0f ? 1.0f : d));
+    }
+    p.set(P_FM_VEL, s64(b[58]));
+    p.set(P_FM_ATTACK, km(kKsAttack, b[59]));
+    p.set(P_FM_DECAY, km(kKsDecay, b[60]));
 
     // 61..70: envelopes
-    p.set(P_ENV1_VEL, spos(b[61]));
-    p.set(P_ENV1_ATTACK, u7(b[62]));
-    p.set(P_ENV1_DECAY, u7(b[63]));
+    p.set(P_ENV1_VEL, s64(b[61]));                    // signed: below 64 soft notes play louder
+    p.set(P_ENV1_ATTACK, km(kKsAttack, b[62]));
+    p.set(P_ENV1_DECAY, km(kKsDecay, b[63]));
     p.set(P_ENV1_SUSTAIN, u7(b[64]));
-    p.set(P_ENV1_RELEASE, u7(b[65]));
-    p.set(P_ENV2_VEL, spos(b[66]));
-    p.set(P_FILTER_VEL, spos(b[66]));
-    p.set(P_ENV2_ATTACK, u7(b[67]));
-    p.set(P_ENV2_DECAY, u7(b[68]));
+    p.set(P_ENV1_RELEASE, km(kKsRelease, b[65]));
+    p.set(P_ENV2_VEL, s64(b[66]));                    // scales the mod envelope (no static velocity -> cutoff)
+    p.set(P_FILTER_VEL, 0.0f);
+    p.set(P_ENV2_ATTACK, km(kKsAttack, b[67]));
+    p.set(P_ENV2_DECAY, km(kKsDecay, b[68]));
     p.set(P_ENV2_SUSTAIN, u7(b[69]));
-    p.set(P_ENV2_RELEASE, u7(b[70]));
+    p.set(P_ENV2_RELEASE, km(kKsRelease, b[70]));
 
     // 72..79: LFOs. 78: LFO waves (bits 2-3 / 4-5: tri, saw, square, s/h). 79: keysync bits 1 / 4.
     for (int i = 0; i < 2; ++i) {
         const int base = P_LFO1_WAVE + 5 * i;
-        p.set(base + 1, u7(b[72 + 3 * i]));
+        p.set(base + 1, km(kKsLfoRate, b[72 + 3 * i]));
         p.set(base + 2, static_cast<float>(mapSync(b[73 + 3 * i] & 0x7F, 34, kNumSyncDivs)));
-        p.set(base + 4, u7(b[74 + 3 * i]));
+        p.set(base + 4, km(kKsLfoDelay, b[74 + 3 * i]));
         p.set(base + 0, static_cast<float>(((b[78] >> (2 + 2 * i)) & 3) + 1));   // tri..s/h -> TinyV Tri..S&H
         p.set(base + 3, (b[79] >> (1 + 3 * i)) & 1);
     }
     // 80: envelope trigger modes (bit 0 amp, bit 1 mod: 0 single, 1 multi) / osc keysync phase (bits 3-6, 0 = free)
     p.set(P_ENV1_TRIGGER, b[80] & 1);
     p.set(P_ENV2_TRIGGER, (b[80] >> 1) & 1);
-    p.set(P_OSC_RESET, ((b[80] >> 3) & 15) != 0 ? 1.0f : 0.0f);
+    p.set(P_OSC_RESET, static_cast<float>((b[80] >> 3) & 15));   // 0 free running, 1..15 = 0 .. 336 degrees
 
     // 84..88: arpeggiator (85: sync 0..15 = 1/32T .. 1 bar; 86: gate, 100+ = tied; 87: pattern; 88: octaves/on)
     p.set(P_ARP_RATE, static_cast<float>(std::lround((b[85] & 15) * 14.0 / 15.0)));
@@ -479,35 +492,93 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
         p.set(P_EQ_HIGH, eq < 0 ? static_cast<float>(eq) / 64.0f * 12.0f : 0.0f);
         p.set(P_EQ_LOW, eq > 0 ? -static_cast<float>(eq) / 63.0f * 12.0f : 0.0f);
     }
-    p.set(P_DIST_AMOUNT, u7(b[97]));
+    // Distortion (97 level, 99 compensation). Measured on a K-Station with a sine: soft symmetric clipping; the drive is
+    // matched on THD to TinyV's soft type; the K's output level rises with drive (less with more compensation) while
+    // TinyV's compensates itself, so the difference goes into the volume (all later effects are linear).
+    float distVolDb = 0.0f;
+    {
+        static constexpr float kKnob[6] = { 0, 16, 32, 64, 96, 127 };
+        static constexpr float kAmount[6] = { 0.0f, 0.108f, 0.164f, 0.286f, 0.643f, 1.0f };
+        static constexpr float kKGainDb[6] = { 0.0f, 1.4f, 5.3f, 12.6f, 17.4f, 18.1f };    // at compensation 0
+        static constexpr float kTGainDb[6] = { 0.0f, 0.5f, 1.35f, 2.45f, -1.8f, -5.3f };   // TinyV soft, at kAmount
+        static constexpr float kComp[5] = { 0, 32, 64, 100, 127 };
+        static constexpr float kCompKeep[5] = { 1.0f, 0.82f, 0.64f, 0.37f, 0.0f };
+        auto interp = [](const float* xs, const float* ys, int n, float x) {
+            if (x <= xs[0]) return ys[0];
+            for (int i = 1; i < n; ++i)
+                if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+            return ys[n - 1];
+        };
+        const float v = static_cast<float>(b[97] & 0x7F), c = static_cast<float>(b[99] & 0x7F);
+        p.set(P_DIST_AMOUNT, interp(kKnob, kAmount, 6, v));
+        p.set(P_DIST_TYPE, 0.0f);
+        p.set(P_DIST_TONE, 1.0f);
+        distVolDb = interp(kKnob, kKGainDb, 6, v) * interp(kComp, kCompKeep, 5, c) - interp(kKnob, kTGainDb, 6, v);
+    }
 
-    // 100..106: delay (103: sync 0..19 = non-sync, 1/32T .. 2 bars; 105: stereo width -> ping-pong)
-    p.set(P_DELAY_MIX, u7(b[100]) * 0.8f);
-    p.set(P_DELAY_TIME, u7(b[102]));
+    // 100..106: delay (103: sync 0..19 = non-sync, 1/32T .. 2 bars; 105: stereo width; 106: L/R ratio, assumed to
+    // follow the front-panel order 1/1, 4/3, 3/4, 3/2, 2/3, 2/1, 1/2, 3/1, 1/3, 4/1, 1/4, 1/Off).
+    // Measured: echo level = send / 127 of the dry signal, time 5.33 ms per step, each repeat = feedback / 127, no damping.
+    p.set(P_DELAY_MIX, u7(b[100]));
+    {
+        const float sec = 0.00533f * static_cast<float>(b[102] & 0x7F);       // TinyV: 5 ms + x^2 * 1.995 s
+        const float x2 = (sec - 0.005f) / 1.995f;
+        p.set(P_DELAY_TIME, x2 > 0.0f ? std::sqrt(x2) : 0.0f);
+    }
     p.set(P_DELAY_SYNC, static_cast<float>(mapSync(b[103] & 0x7F, 19, kNumSyncDivs - 1)));
-    p.set(P_DELAY_FEEDBACK, u7(b[104]));
-    p.set(P_DELAY_PINGPONG, (b[105] & 0x7F) >= 64 ? 1.0f : 0.0f);
+    {
+        const float fb = u7(b[104]) / 0.95f;                                  // TinyV feedback tops out at 0.95
+        p.set(P_DELAY_FEEDBACK, fb > 1.0f ? 1.0f : fb);
+    }
+    p.set(P_DELAY_PINGPONG, 0.0f);
+    p.set(P_DELAY_DAMP, 0.0f);
+    p.set(P_DELAY_WIDTH, u7(b[105]));
+    p.set(P_DELAY_RATIO, static_cast<float>((b[106] & 0x7F) > 11 ? 0 : (b[106] & 0x7F)));
 
-    // 107..109: reverb
-    p.set(P_REVERB_MIX, u7(b[107]) * 0.8f);
-    p.set(P_REVERB_SIZE, u7(b[109]));
+    // 107..109: reverb (type: 121 bits 0-2). Measured on a K-Station: wet level = send / 127; decay time set by the
+    // decay knob (large hall curve below) scaled per type. TinyV: RT60 = 0.4 + 7.6 size^2 s.
+    p.set(P_REVERB_MIX, u7(b[107]));
+    {
+        static constexpr float kHallRt[5] = { 0.78f, 1.16f, 1.82f, 2.98f, 6.45f };   // decay 0, 32, 64, 96, 127
+        static constexpr float kTypeScale[6] = { 0.225f, 0.296f, 0.464f, 0.61f, 1.0f, 1.685f };   // echo chamber .. grand hall
+        const float fd = static_cast<float>(b[109] & 0x7F) / 32.0f;
+        const int id = fd >= 3.0f ? 3 : static_cast<int>(fd);
+        const float frac = (fd >= 3.0f ? (fd - 3.0f) * 32.0f / 31.0f : fd - static_cast<float>(id));
+        const float rt = std::exp(std::log(kHallRt[id]) + (std::log(kHallRt[id + 1]) - std::log(kHallRt[id])) * frac)
+                         * kTypeScale[(b[121] & 7) > 5 ? 4 : (b[121] & 7)];
+        const float s2 = (rt - 0.4f) / 7.6f;
+        p.set(P_REVERB_SIZE, s2 > 0.0f ? (s2 < 1.0f ? std::sqrt(s2) : 1.0f) : 0.0f);
+    }
+    p.set(P_REVERB_DAMP, 0.0f);
 
     // 110..116 + 121 bit 3: chorus / phaser
     const bool phaser = (b[121] >> 3) & 1;
     p.set(P_MOD_MODE, (b[110] & 0x7F) > 0 ? (phaser ? MM_PHASER : MM_CHORUS) : MM_OFF);
-    p.set(P_MOD_MIX, u7(b[110]));
-    p.set(P_MOD_RATE, u7(b[112]));
+    // Chorus send matched on the overall level (measured: send 127 adds +1.7 dB on a saw; TinyV's mix law differs).
+    // Phaser send / depth are still proportional approximations.
+    p.set(P_MOD_MIX, phaser ? u7(b[110]) : 0.71f * std::pow(u7(b[110]), 1.8f));
+    p.set(P_MOD_RATE, km(kKsModRate, b[112]));
     p.set(P_MOD_FEEDBACK, std::fabs(s64(b[114])));
-    p.set(P_MOD_DEPTH, u7(b[115]));
+    p.set(P_MOD_DEPTH, phaser ? u7(b[115]) : km(kKsModDepth, b[115]));
 
     // 117..120: pan and pan modulation
     p.set(P_PAN, s64(b[117]));
-    p.set(P_AUTOPAN_RATE, u7(b[118]));
+    {   // measured: 0.16 / 1.43 / 3.97 / 7.77 Hz at 16 / 48 / 80 / 112; TinyV rate = 0.05 * 200^x Hz
+        static constexpr float kKnob[6] = { 0, 16, 48, 80, 112, 127 };
+        static constexpr float kRate[6] = { 0.013f, 0.2195f, 0.6326f, 0.8255f, 0.9522f, 1.0f };
+        const float v = static_cast<float>(b[118] & 0x7F);
+        int i = 1;
+        while (i < 5 && v > kKnob[i]) ++i;
+        p.set(P_AUTOPAN_RATE, kRate[i - 1] + (kRate[i] - kRate[i - 1]) * (v - kKnob[i - 1]) / (kKnob[i] - kKnob[i - 1]));
+    }
     p.set(P_AUTOPAN_SYNC, static_cast<float>(mapSync(b[119] & 0x7F, 34, kNumSyncDivs)));
     p.set(P_AUTOPAN_DEPTH, u7(b[120]));
 
     // 125: voice level to output & effects
-    p.set(P_VOLUME, 0.25f + 0.6f * u7(b[125]));
+    {
+        const float vol = (0.25f + 0.6f * u7(b[125])) * std::pow(10.0f, distVolDb / 40.0f);   // gain = volume^2
+        p.set(P_VOLUME, vol > 1.0f ? 1.0f : vol);
+    }
 }
 
 // ---- containers ------------------------------------------------------------------------------------------------------
