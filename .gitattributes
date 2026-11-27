@@ -1,3 +1,5 @@
 * text=auto
 *.sh text eol=lf
 *.py text eol=lf
+move/ui.js text eol=lf
+move/ui/index.html text eol=lf
