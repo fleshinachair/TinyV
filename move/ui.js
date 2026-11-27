@@ -64,7 +64,7 @@ const PAGES = [
         ["reverb_size","RevSize",0,1,"pct"] ] },
     { name: "Arp/Unison", knobs: [
         ["arp_on","Arp",0,1,"enum:Off|On"],
-        ["arp_mode","ArpMode",0,5,"enum:Up|Down|Up/Down|Random|Played|Chord"],
+        ["arp_mode","ArpMode",0,6,"enum:Up|Down|Up/Down|Random|Played|Chord|Up/Down 2"],
         ["arp_octaves","ArpOct",1,4,"int"],
         ["arp_rate","ArpRate",0,16,"enum:1/32T|1/32|1/16T|1/16|1/8T|1/16D|1/8|1/4T|1/8D|1/4|1/2T|1/4D|1/2|1/2D|1 bar|2 bars|4 bars"],
         ["arp_gate","ArpGate",0.05,1,"pct"],

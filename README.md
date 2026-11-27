@@ -16,7 +16,7 @@ The DSP core has no framework, OS or GPL dependencies so it can later be wrapped
   24 dB/oct, self-oscillating resonance, key tracking, velocity, bipolar envelope and LFO 2 depth.
 - **Modulation:** 2 exponential ADSR envelopes (amp + filter/pitch, single/multi trigger, signed velocity depth), 2 LFOs (sine, triangle, saw,
   square, S&H) with free rate or host-tempo sync, key sync and delayed fade-in. Mod wheel vibrato / cutoff, pitch bend.
-- **Arpeggiator:** host-tempo synced; Up, Down, Up/Down, Random, Played, Chord; 1-4 octaves; gate length (100 % ties).
+- **Arpeggiator:** host-tempo synced; Up, Down, Up/Down (end notes once or twice), Random, Played, Chord; 1-4 octaves; gate length (100 % ties).
 - **FX chain:** distortion (soft/hard + tone) -> 2-band shelving EQ -> BBD-style chorus or 6-stage phaser -> tempo-synced
   stereo / ping-pong delay with damping, left/right time ratio and width -> 8-line FDN reverb -> pan / auto-pan.
 - **32 original factory programs:** leads, supersaw pads, hoover-style basses, acid lines, plucks and arps, level-matched.
@@ -47,9 +47,8 @@ Drop files into the module's `banks/` folder (read when the module loads, one ba
 - TinyV JSON patches and banks.
 
 The byte layout follows the K-Station manual's Program Data Block. That block carries no patch name, so imported patches
-are named from the file, bank/program number, MIDI track name or FXP program name. Where the manual doesn't define units
-(envelope and LFO time curves, sync tables), values are mapped proportionally: imports are a close starting point, not an
-exact emulation.
+are named from the file, bank/program number, MIDI track name or FXP program name. Where the manual doesn't define units,
+values come from audio measurements or are approximated: imports are a close starting point, not an exact emulation.
 
 ## Building
 - `scripts/test.sh`: native tests (engine WAV render with allocation / denormal / CPU checks, importer and JSON tests,

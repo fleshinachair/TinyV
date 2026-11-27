@@ -41,7 +41,7 @@ Ableton Move via Schwung, with the DSP kept portable for a future closed-source 
 - dsp.so must import nothing beyond libc/libm (check_symbols.py forbids allocators, pthread, C++ runtime, raw syscalls).
 - K-Station SysEx facts come from the K-Station manual appendix (Program Data Block, A-6..A-10): header
   `F0 00 20 29 01 41 ch type ctrl ver inc bank prog`, 128-byte block sent as 256 nibbles (270 bytes total), no name field.
-  Units the manual does not give (time curves, sync tables, bend units) are proportional approximations - say so;
+  Units the manual does not give (bend units and the like) are proportional approximations - say so;
   FXP/FXB chunk layouts are undocumented (embedded SysEx is exact, everything else is flagged `heuristic`).
   The V-Station manual ("Import / Export", Focusrite english97.pdf) confirms the V-Station's own import/export IS this
   K-Station SysEx, as `.syx` or as SysEx inside a `.mid` file; it cannot take a K-Station global dump.

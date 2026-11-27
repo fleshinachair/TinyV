@@ -9,8 +9,6 @@ void Arpeggiator::reset()
 {
     nKeys_ = nSounding_ = 0;
     running_ = gateOpen_ = false;
-    index_ = -1;
-    dir_ = 1;
     stepCount_ = 0;
     toStep_ = toGateOff_ = 0.0;
     rng_.seed(0x51A7E5u);
@@ -18,7 +16,7 @@ void Arpeggiator::reset()
 
 void Arpeggiator::setParams(int mode, int octaves, double stepSamples, float gate)
 {
-    mode_ = clampv(mode, 0, 5);
+    mode_ = clampv(mode, 0, kNumArpModes - 1);
     octaves_ = clampv(octaves, 1, 4);
     if (stepSamples < 16.0) stepSamples = 16.0;
     if (running_ && stepSamples != stepSamples_) {   // tempo / rate change: rescale the time left in this step
@@ -40,12 +38,9 @@ void Arpeggiator::keyDown(int note, float velocity)
     keys_[nKeys_] = note;
     vel_[nKeys_] = velocity;
     ++nKeys_;
-    lastVel_ = velocity;
     if (!running_) {             // first key: start on this sample, from the top of the pattern
         running_ = true;
         toStep_ = 0.0;
-        index_ = -1;
-        dir_ = 1;
         stepCount_ = 0;
     }
 }
@@ -106,23 +101,48 @@ void Arpeggiator::fireDue(ArpSink& sink)
     }
 }
 
-int Arpeggiator::buildSequence(int* out) const
+int Arpeggiator::buildSequence(int* out, float* vel) const
 {
-    int base[kMaxKeys];
+    int order[kMaxKeys];   // key slots in playing order
     const int n = nKeys_;
-    for (int i = 0; i < n; ++i) base[i] = keys_[i];
+    for (int i = 0; i < n; ++i) order[i] = i;
     if (mode_ != AM_PLAYED) {   // ascending pitch order (insertion sort, n <= 16)
         for (int i = 1; i < n; ++i) {
-            const int v = base[i];
+            const int v = order[i];
             int j = i - 1;
-            while (j >= 0 && base[j] > v) { base[j + 1] = base[j]; --j; }
-            base[j + 1] = v;
+            while (j >= 0 && keys_[order[j]] > keys_[v]) { order[j + 1] = order[j]; --j; }
+            order[j + 1] = v;
         }
     }
     int len = 0;
     for (int o = 0; o < octaves_; ++o)
-        for (int i = 0; i < n; ++i) out[len++] = base[i] + 12 * o;
+        for (int i = 0; i < n; ++i, ++len) {
+            out[len] = keys_[order[i]] + 12 * o;
+            vel[len] = vel_[order[i]];
+        }
     return len;
+}
+
+// The position comes from the step count since the arpeggio started, not from the previous position: when keys are added
+// or released the pattern carries on from the same count over the new note list.
+int Arpeggiator::position(int len)
+{
+    const uint32_t s = stepCount_;
+    const uint32_t n = static_cast<uint32_t>(len);
+    switch (mode_) {
+    case AM_DOWN: return len - 1 - static_cast<int>(s % n);
+    case AM_UPDOWN: {   // end notes once
+        if (len == 1) return 0;
+        const int p = static_cast<int>(s % (2u * n - 2u));
+        return p < len ? p : 2 * len - 2 - p;
+    }
+    case AM_UPDOWN2: {   // end notes twice
+        const int p = static_cast<int>(s % (2u * n));
+        return p < len ? p : 2 * len - 1 - p;
+    }
+    case AM_RANDOM: return static_cast<int>(rng_.next() % n);
+    default: return static_cast<int>(s % n);   // Up, Played
+    }
 }
 
 void Arpeggiator::step(ArpSink& sink)
@@ -138,12 +158,8 @@ void Arpeggiator::step(ArpSink& sink)
         releaseSounding(sink);
     }
 
-    int seq[kMaxKeys * 4];
-    const int len = buildSequence(seq);
-    const float vel = lastVel_;
-
     if (mode_ == AM_CHORD) {
-        const int oct = 12 * (stepCount_ % octaves_);
+        const int oct = 12 * static_cast<int>(stepCount_ % static_cast<uint32_t>(octaves_));
         for (int i = 0; i < nKeys_; ++i) {
             const int nt = keys_[i] + oct;
             if (nt > 127) continue;
@@ -151,22 +167,12 @@ void Arpeggiator::step(ArpSink& sink)
             sounding_[nSounding_++] = nt;
         }
     } else {
-        switch (mode_) {
-        case AM_DOWN: index_ = index_ <= 0 ? len - 1 : index_ - 1; break;
-        case AM_UPDOWN:
-            if (len == 1) { index_ = 0; break; }
-            index_ += dir_;
-            if (index_ >= len) { index_ = len - 2; dir_ = -1; }
-            else if (index_ < 0) { index_ = 1; dir_ = 1; }
-            break;
-        case AM_RANDOM: index_ = static_cast<int>(rng_.next() % static_cast<uint32_t>(len)); break;
-        default: index_ = (index_ + 1) % len; break;   // Up, Played
-        }
-        index_ = clampv(index_, 0, len - 1);
-        const int nt = seq[index_];
-        if (nt <= 127) {
-            sink.arpNoteOn(nt, vel);
-            sounding_[nSounding_++] = nt;
+        int seq[kMaxKeys * 4];
+        float vel[kMaxKeys * 4];
+        const int at = position(buildSequence(seq, vel));
+        if (seq[at] <= 127) {
+            sink.arpNoteOn(seq[at], vel[at]);
+            sounding_[nSounding_++] = seq[at];
         }
     }
 

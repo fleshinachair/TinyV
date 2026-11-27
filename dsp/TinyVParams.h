@@ -120,7 +120,8 @@ enum VoiceMode { VM_POLY = 0, VM_MONO = 1, VM_LEGATO = 2 };
 enum OscWave { OW_SINE = 0, OW_TRI = 1, OW_SAW = 2, OW_PULSE = 3 };
 enum FilterType { FT_LP = 0, FT_BP = 1, FT_HP = 2 };
 enum LfoWave { LW_SINE = 0, LW_TRI = 1, LW_SAW = 2, LW_SQUARE = 3, LW_SH = 4 };
-enum ArpMode { AM_UP = 0, AM_DOWN = 1, AM_UPDOWN = 2, AM_RANDOM = 3, AM_PLAYED = 4, AM_CHORD = 5 };
+enum ArpMode { AM_UP = 0, AM_DOWN = 1, AM_UPDOWN = 2, AM_RANDOM = 3, AM_PLAYED = 4, AM_CHORD = 5, AM_UPDOWN2 = 6 };
+constexpr int kNumArpModes = 7;
 enum ModMode { MM_OFF = 0, MM_CHORUS = 1, MM_PHASER = 2 };
 
 #define TINYV_OSC_PARAMS(n) \
@@ -203,7 +204,7 @@ constexpr ParamInfo kParams[P_COUNT] = {
     { "lfo2_delay", "LFO2 Delay", "L2Dly", 0, 1, 0, ParamType::Float, nullptr, "", PF_NONE },
 
     { "arp_on", "Arpeggiator", "Arp", 0, 1, 0, ParamType::Bool, "Off|On", "", PF_NONE },
-    { "arp_mode", "Arp Mode", "ArpMode", 0, 5, 0, ParamType::Enum, "Up|Down|Up/Down|Random|Played|Chord", "", PF_NONE },
+    { "arp_mode", "Arp Mode", "ArpMode", 0, kNumArpModes - 1, 0, ParamType::Enum, "Up|Down|Up/Down|Random|Played|Chord|Up/Down 2", "", PF_NONE },
     { "arp_octaves", "Arp Octaves", "ArpOct", 1, 4, 1, ParamType::Int, nullptr, "", PF_NONE },
     { "arp_rate", "Arp Rate", "ArpRate", 0, kNumSyncDivs - 1, 3, ParamType::Enum, TINYV_SYNC_DIVS, "", PF_NONE },
     { "arp_gate", "Arp Gate", "ArpGate", 0.05f, 1, 0.5f, ParamType::Float, nullptr, "", PF_NONE },

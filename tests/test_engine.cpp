@@ -232,10 +232,62 @@ void testVoices(TinyVEngine& e)
 
 struct ArpLog final : ArpSink {
     int onNote[64] = {}, onTime[64] = {}, offTime[64] = {};
+    float onVel[64] = {};
     int nOn = 0, nOff = 0, now = 0;
-    void arpNoteOn(int n, float) override { if (nOn < 64) { onNote[nOn] = n; onTime[nOn] = now; ++nOn; } }
+    void arpNoteOn(int n, float v) override { if (nOn < 64) { onNote[nOn] = n; onVel[nOn] = v; onTime[nOn] = now; ++nOn; } }
     void arpNoteOff(int) override { if (nOff < 64) offTime[nOff++] = now; }
 };
+
+void runArp(Arpeggiator& a, ArpLog& log, int until)
+{
+    while (log.now < until) {
+        a.fireDue(log);
+        int step = a.samplesToNextEvent();
+        if (step <= 0) step = 1;
+        if (log.now + step > until) step = until - log.now;
+        log.now += step;
+        a.advance(step, log);
+    }
+}
+
+// Behaviour measured on a K-Station: step order per mode, each key's own velocity, and a key added mid-run.
+void testArpModes()
+{
+    const struct { int mode; int notes[10]; } cases[] = {
+        { AM_UP,      { 60, 64, 67, 60, 64, 67, 60, 64, 67, 60 } },
+        { AM_DOWN,    { 67, 64, 60, 67, 64, 60, 67, 64, 60, 67 } },
+        { AM_UPDOWN,  { 60, 64, 67, 64, 60, 64, 67, 64, 60, 64 } },
+        { AM_UPDOWN2, { 60, 64, 67, 67, 64, 60, 60, 64, 67, 67 } },
+        { AM_PLAYED,  { 67, 60, 64, 67, 60, 64, 67, 60, 64, 67 } },
+    };
+    for (const auto& c : cases) {
+        Arpeggiator a;
+        ArpLog log;
+        a.reset();
+        a.setParams(c.mode, 1, 1000.0, 0.5f);
+        a.keyDown(67, 0.3f);
+        a.keyDown(60, 0.9f);
+        a.keyDown(64, 0.6f);
+        runArp(a, log, 9500);
+        CHECK(log.nOn == 10);
+        for (int i = 0; i < 10; ++i) {
+            CHECKF(log.onNote[i] == c.notes[i], "mode %d step %d note %d", c.mode, i, log.onNote[i]);
+            const float v = log.onNote[i] == 60 ? 0.9f : log.onNote[i] == 64 ? 0.6f : 0.3f;
+            CHECKF(log.onVel[i] == v, "mode %d step %d velocity %f", c.mode, i, static_cast<double>(log.onVel[i]));
+        }
+    }
+    Arpeggiator a;   // three keys, a fourth added after four steps: the step count carries on over the new list
+    ArpLog log;
+    a.reset();
+    a.setParams(AM_UP, 1, 1000.0, 0.5f);
+    for (int n : { 60, 64, 67 }) a.keyDown(n, 0.8f);
+    runArp(a, log, 3500);
+    a.keyDown(48, 0.8f);
+    runArp(a, log, 7500);
+    const int expect[8] = { 60, 64, 67, 60, 48, 60, 64, 67 };
+    CHECK(log.nOn == 8);
+    for (int i = 0; i < 8; ++i) CHECKF(log.onNote[i] == expect[i], "added key: step %d note %d", i, log.onNote[i]);
+}
 
 void testArp()
 {
@@ -274,6 +326,7 @@ int main(int argc, char** argv)
     testParams();
     testAliasing();
     testArp();
+    testArpModes();
 
     TinyVEngine* engine = new TinyVEngine(kSr);   // the one allocation, outside the audio path
     TinyVEngine& e = *engine;

@@ -5,8 +5,8 @@
 // Program block byte offsets and packed bit fields follow the K-Station manual's "PROGRAM DATA BLOCK" table.
 // "Signed" bytes store -64..+63 as 0..127 (64 = zero), per the manual's *** convention.
 // Filter cutoff/resonance/overdrive, envelope times and unison detune use knob maps measured by black-box audio
-// comparison (KStationMaps.h). Other units the manual does not define (LFO rates, sync-division tables) are mapped
-// proportionally onto TinyV's ranges: imported patches are a close starting point, not a bit-exact emulation.
+// comparison (KStationMaps.h); tempo-sync values follow the manual's tables. Remaining units the manual does not define
+// are approximated: imported patches are a close starting point, not a bit-exact emulation.
 #include "VStationImporter.h"
 
 #include <cmath>
@@ -110,12 +110,21 @@ void makeName(TinyVPatch& p, const char* hint, const char* suffix)
     p.setName(buf);
 }
 
-// Map an index 1..srcMax of a hardware sync table onto TinyV's sync enum 1..dstMax (proportional; tables differ).
-int mapSync(int v, int srcMax, int dstMax)
+// The K-Station's tempo-sync values, in MIDI clocks (24 per quarter note), as listed in its manual. A SysEx sync byte
+// 1..34 indexes this table (the delay stops at 19, the arpeggiator uses 0..15 without an "off" entry).
+constexpr int kKsSyncClocks[34] = { 2,   3,   4,   6,   8,   9,   12,  16,  18,  24,  32,  36,  48,  64,  72,  96,  128,
+                                    144, 192, 256, 288, 320, 384, 432, 448, 480, 512, 576, 672, 720, 768, 864, 1008, 1152 };
+
+// Sync byte -> TinyV sync enum (0 = off): the division closest in length; TinyV has fewer long ones.
+int mapSync(int v, int srcMax)
 {
     if (v <= 0) return 0;
     if (v > srcMax) v = srcMax;
-    return 1 + static_cast<int>(std::lround(static_cast<double>(v - 1) * (dstMax - 1) / (srcMax - 1)));
+    const float beats = static_cast<float>(kKsSyncClocks[v - 1]) / 24.0f;
+    int best = 0;
+    for (int i = 1; i < kNumSyncDivs; ++i)
+        if (std::fabs(std::log(kSyncDivBeats[i] / beats)) < std::fabs(std::log(kSyncDivBeats[best] / beats))) best = i;
+    return 1 + best;
 }
 
 // Shared sink for every container: collects decoded blocks into the output array and names them.
@@ -466,7 +475,7 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
     for (int i = 0; i < 2; ++i) {
         const int base = P_LFO1_WAVE + 5 * i;
         p.set(base + 1, km(kKsLfoRate, b[72 + 3 * i]));
-        p.set(base + 2, static_cast<float>(mapSync(b[73 + 3 * i] & 0x7F, 34, kNumSyncDivs)));
+        p.set(base + 2, static_cast<float>(mapSync(b[73 + 3 * i] & 0x7F, 34)));
         p.set(base + 4, km(kKsLfoDelay, b[74 + 3 * i]));
         p.set(base + 0, static_cast<float>(((b[78] >> (2 + 2 * i)) & 3) + 1));   // tri..s/h -> TinyV Tri..S&H
         p.set(base + 3, (b[79] >> (1 + 3 * i)) & 1);
@@ -476,12 +485,14 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
     p.set(P_ENV2_TRIGGER, (b[80] >> 1) & 1);
     p.set(P_OSC_RESET, static_cast<float>((b[80] >> 3) & 15));   // 0 free running, 1..15 = 0 .. 336 degrees
 
-    // 84..88: arpeggiator (85: sync 0..15 = 1/32T .. 1 bar; 86: gate, 100+ = tied; 87: pattern; 88: octaves/on)
-    p.set(P_ARP_RATE, static_cast<float>(std::lround((b[85] & 15) * 14.0 / 15.0)));
-    p.set(P_ARP_GATE, (b[86] & 0x7F) >= 100 ? 1.0f : static_cast<float>(b[86] & 0x7F) / 100.0f);
-    {
-        static const uint8_t kPattern[6] = { AM_UP, AM_DOWN, AM_UPDOWN, AM_UPDOWN, AM_PLAYED, AM_RANDOM };
-        p.set(P_ARP_MODE, kPattern[(b[87] & 0x7F) > 5 ? 0 : b[87]]);
+    // 84..88: arpeggiator (84: tempo, left to the host; 85: sync 0..15 = 1/32T .. 1 bar; 86: gate; 87: mode;
+    // 88: octaves / on / key sync / latch - TinyV always restarts on the first key and has no latch)
+    p.set(P_ARP_RATE, static_cast<float>(mapSync((b[85] & 15) + 1, 16) - 1));
+    {   // gate measured on a K-Station: about 5 % of the step + 0.95 % per knob step, tied from 100 up
+        const int g = b[86] & 0x7F;
+        p.set(P_ARP_GATE, g >= 100 ? 1.0f : 0.05f + 0.0095f * static_cast<float>(g));
+        static const uint8_t kMode[7] = { AM_UP, AM_DOWN, AM_UPDOWN, AM_UPDOWN2, AM_PLAYED, AM_RANDOM, AM_CHORD };
+        p.set(P_ARP_MODE, kMode[(b[87] & 0x7F) > 6 ? 0 : (b[87] & 0x7F)]);
     }
     p.set(P_ARP_OCTAVES, static_cast<float>((b[88] & 3) + 1));
     p.set(P_ARP_ON, (b[88] >> 2) & 1);
@@ -525,7 +536,7 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
         const float x2 = (sec - 0.005f) / 1.995f;
         p.set(P_DELAY_TIME, x2 > 0.0f ? std::sqrt(x2) : 0.0f);
     }
-    p.set(P_DELAY_SYNC, static_cast<float>(mapSync(b[103] & 0x7F, 19, kNumSyncDivs - 1)));
+    p.set(P_DELAY_SYNC, static_cast<float>(mapSync(b[103] & 0x7F, 19)));
     {
         const float fb = u7(b[104]) / 0.95f;                                  // TinyV feedback tops out at 0.95
         p.set(P_DELAY_FEEDBACK, fb > 1.0f ? 1.0f : fb);
@@ -571,7 +582,7 @@ void VStationImporter::decodeProgramBlock(const uint8_t b[kBlockSize], TinyVPatc
         while (i < 5 && v > kKnob[i]) ++i;
         p.set(P_AUTOPAN_RATE, kRate[i - 1] + (kRate[i] - kRate[i - 1]) * (v - kKnob[i - 1]) / (kKnob[i] - kKnob[i - 1]));
     }
-    p.set(P_AUTOPAN_SYNC, static_cast<float>(mapSync(b[119] & 0x7F, 34, kNumSyncDivs)));
+    p.set(P_AUTOPAN_SYNC, static_cast<float>(mapSync(b[119] & 0x7F, 34)));
     p.set(P_AUTOPAN_DEPTH, u7(b[120]));
 
     // 125: voice level to output & effects

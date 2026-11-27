@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mathew Taylor - Licensed under GPL-3.0-only
 // SPDX-License-Identifier: GPL-3.0-only
-// TinyV - tempo-synced arpeggiator (Up, Down, Up/Down, Random, Played, Chord; 1-4 octaves; gate length).
+// TinyV - tempo-synced arpeggiator (Up, Down, Up/Down, Up/Down 2, Random, Played, Chord; 1-4 octaves; gate length).
 //
 // Sample accurate: the engine asks samplesToNextEvent(), renders exactly up to it, then calls advance(), which fires the
 // step / gate events through ArpSink. A gate of 100 % ties notes: the next note starts before the previous one ends, so
@@ -41,7 +41,8 @@ public:
 private:
     void step(ArpSink& sink);
     void releaseSounding(ArpSink& sink);
-    int buildSequence(int* out) const;        // expanded note sequence (octaves applied), returns length
+    int buildSequence(int* out, float* vel) const;   // notes (octaves applied) + their keys' velocities; returns length
+    int position(int len);                           // which of them this step plays
 
     int keys_[kMaxKeys] = {};
     float vel_[kMaxKeys] = {};
@@ -58,8 +59,7 @@ private:
     double toStep_ = 0.0;      // samples until the next step
     double toGateOff_ = 0.0;   // samples until the current step's notes end (when not tied)
     bool gateOpen_ = false;
-    int index_ = -1, dir_ = 1, stepCount_ = 0;
-    float lastVel_ = 0.8f;
+    uint32_t stepCount_ = 0;   // steps since the arpeggio started
     Rng rng_;
 };
 

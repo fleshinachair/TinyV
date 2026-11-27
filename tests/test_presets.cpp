@@ -110,11 +110,47 @@ size_t putVarLen(uint8_t* o, uint32_t v)
 
 void put32(uint8_t* o, uint32_t v) { o[0] = (uint8_t)(v >> 24); o[1] = (uint8_t)(v >> 16); o[2] = (uint8_t)(v >> 8); o[3] = (uint8_t)v; }
 
+// Arpeggiator and tempo-sync bytes against the K-Station's tables.
+void checkSyncAndArpBytes()
+{
+    uint8_t block[128];
+    uint8_t msg[600];
+    auto load = [&]() {
+        const int n = VStationImporter::encodeProgramDump(block, 0, 0, msg, sizeof msg);
+        CHECK(VStationImporter::importAny(msg, static_cast<size_t>(n), g_patches, 64, "Sync").count == 1);
+        return g_patches[0];
+    };
+    makeBlock(block, 77);
+    // arp: byte 85 is 0..15 (1/32T .. 1 bar); "1 bar triplet" (13) has no TinyV division and takes the nearest
+    const int arpExpect[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 13, 14 };
+    for (int v = 0; v < 16; ++v) {
+        block[85] = static_cast<uint8_t>(v);
+        CHECKF(load().get(P_ARP_RATE) == static_cast<float>(arpExpect[v]), "arp sync %d", v);
+    }
+    // LFO / delay / pan: 0 = off, then the same table from 1/32T
+    const struct { int byte, expect; } lfo[] = { { 0, 0 }, { 1, 1 }, { 4, 4 }, { 10, 10 }, { 16, 15 }, { 20, 16 },
+                                                  { 23, 17 }, { 34, 17 } };
+    for (const auto& c : lfo) {
+        block[73] = block[103] = block[119] = static_cast<uint8_t>(c.byte);
+        const TinyVPatch p = load();
+        CHECKF(p.get(P_LFO1_SYNC) == static_cast<float>(c.expect), "lfo sync %d -> %f", c.byte, (double)p.get(P_LFO1_SYNC));
+        CHECK(p.get(P_AUTOPAN_SYNC) == static_cast<float>(c.expect));
+        if (c.byte <= 19) CHECK(p.get(P_DELAY_SYNC) == static_cast<float>(c.expect));
+    }
+    block[86] = 64;
+    CHECK(std::fabs(load().get(P_ARP_GATE) - 0.658f) < 1e-3f);
+    block[86] = 100;
+    CHECK(load().get(P_ARP_GATE) == 1.0f);
+    block[87] = 3;
+    CHECK(load().get(P_ARP_MODE) == AM_UPDOWN2);
+}
+
 void testSysEx()
 {
     std::printf("== SysEx (K-Station / V-Station)\n");
     uint8_t block[128], back[2][128];
     char names[2][kPatchNameLen + 1];
+    checkSyncAndArpBytes();
     makeBlock(block, 77);
 
     // Single 270-byte program dump, high nibble first
